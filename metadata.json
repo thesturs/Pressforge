@@ -1,0 +1,6 @@
+{
+  "name": "PressForge Studio",
+  "description": "AI-powered WordPress theme generator that creates custom layouts, theme.json tokens, and CSS and exports ready-to-install ZIP packages compatible with SlideStudio Pro, WP BulkCraft, and FormaForge.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner account profile serving as the parent document for a user's cloud-synced WordPress themes.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Account display name shown in the Studio workspace.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address, readable only by the owner.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "SavedTheme": {
+      "title": "SavedTheme",
+      "description": "Structured WordPress 6.7+ theme blueprint synced to a user's private library without binary media blobs.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Theme identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching the parent user document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "themeName": {
+          "type": "string",
+          "description": "Display name of the generated WordPress theme.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "slug": {
+          "type": "string",
+          "description": "Sanitized WordPress theme slug.",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "version": {
+          "type": "string",
+          "description": "Semantic theme version string.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "author": {
+          "type": "string",
+          "description": "Theme author attribution.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "layoutStyle": {
+          "type": "string",
+          "description": "Selected structural layout preset.",
+          "enum": ["editorial-grid", "asymmetric-split", "minimal-studio", "magazine-hub"]
+        },
+        "blueprint": {
+          "type": "object",
+          "description": "Native Firestore map of structured theme tokens, typography, chrome, dark mode, copy, and plugin settings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the theme record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the theme record was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "themeName",
+        "slug",
+        "version",
+        "author",
+        "layoutStyle",
+        "blueprint",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserDefaultStack": {
+      "title": "UserDefaultStack",
+      "description": "Reusable user-owned Studio default stack storing preferred plugin installer URLs, header heights, scroll behavior, and standard theme options.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Singleton preference document ID ('defaultStack').",
+          "enum": ["defaultStack"]
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching the parent user document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "description": "Display label for the saved default stack.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stack": {
+          "type": "object",
+          "description": "Sanitized map of default plugins, header heights, scroll settings, recent posts grid, Kadence, WooCommerce, LearnDash, and builder bridge preferences."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the default stack was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the default stack was last updated."
+        }
+      },
+      "required": ["id", "ownerId", "label", "stack", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only user profile documents serving as the relational parent for cloud-synced themes."
+    },
+    "/users/{userId}/themes/{themeId}": {
+      "schema": {
+        "$ref": "#/entities/SavedTheme"
+      },
+      "description": "Private user-owned WordPress theme blueprints synced across devices."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": {
+        "$ref": "#/entities/UserDefaultStack"
+      },
+      "description": "Private user-owned Studio default stack preferences ('defaultStack')."
+    }
+  }
+}

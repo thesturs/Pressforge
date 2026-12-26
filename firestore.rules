@@ -1,0 +1,257 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasParentProfileAfter(userId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap Helpers) ---
+    function isValidUserProfile(data, userId) {
+      return data is map
+        && data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThemeBlueprintMap(bp) {
+      return bp is map
+        && bp.keys().hasAll(['id', 'themeName', 'slug', 'version', 'author', 'layoutStyle', 'colors', 'typography', 'chrome', 'darkMode', 'plugins', 'ecosystem', 'navItems', 'tags'])
+        && bp.id is string && bp.id.size() >= 1 && bp.id.size() <= 128
+        && bp.themeName is string && bp.themeName.size() >= 1 && bp.themeName.size() <= 64
+        && bp.slug is string && bp.slug.size() >= 1 && bp.slug.size() <= 48
+        && bp.version is string && bp.version.size() >= 1 && bp.version.size() <= 16
+        && bp.author is string && bp.author.size() >= 1 && bp.author.size() <= 64
+        && bp.layoutStyle is string && bp.layoutStyle.size() >= 1 && bp.layoutStyle.size() <= 32
+        && bp.layoutStyle in ['editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub']
+        && bp.colors is map
+        && bp.typography is map
+        && bp.chrome is map
+        && bp.darkMode is map
+        && bp.plugins is map
+        && bp.ecosystem is map
+        && bp.navItems is list && bp.navItems.size() >= 1 && bp.navItems.size() <= 5 && bp.navItems[0] is string && bp.navItems[0].size() <= 40
+        && bp.tags is list && bp.tags.size() <= 10 && (bp.tags.size() == 0 || (bp.tags[0] is string && bp.tags[0].size() <= 48))
+        && (!('customCss' in bp) || (bp.customCss is string && bp.customCss.size() <= 12000))
+        && (!('description' in bp) || (bp.description is string && bp.description.size() <= 300));
+    }
+
+    function isValidSavedTheme(data, userId, themeId) {
+      return data is map
+        && data.keys().hasAll(['id', 'ownerId', 'themeName', 'slug', 'version', 'author', 'layoutStyle', 'blueprint', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'themeName', 'slug', 'version', 'author', 'layoutStyle', 'blueprint', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id == themeId
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.themeName is string && data.themeName.size() >= 1 && data.themeName.size() <= 64
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 48
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 16
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 64
+        && data.layoutStyle is string && data.layoutStyle.size() >= 1 && data.layoutStyle.size() <= 32
+        && data.layoutStyle in ['editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub']
+        && isValidThemeBlueprintMap(data.blueprint)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDefaultStackMap(st) {
+      return st is map
+        && st.keys().hasAll([
+          'id',
+          'label',
+          'updatedAt',
+          'pluginsInstaller',
+          'slideStudioPro',
+          'formaForge',
+          'recentPostsConfig',
+          'chromeDefaults',
+          'kadence',
+          'woocommerce',
+          'learnDash',
+          'themeSystems'
+        ])
+        && st.keys().hasOnly([
+          'id',
+          'label',
+          'updatedAt',
+          'pluginsInstaller',
+          'slideStudioPro',
+          'formaForge',
+          'recentPostsConfig',
+          'chromeDefaults',
+          'kadence',
+          'woocommerce',
+          'learnDash',
+          'themeSystems'
+        ])
+        && st.id is string && st.id == 'defaultStack'
+        && st.label is string && st.label.size() >= 1 && st.label.size() <= 64
+        && st.updatedAt is string && st.updatedAt.size() >= 1 && st.updatedAt.size() <= 40
+        && st.pluginsInstaller is map
+        && st.slideStudioPro is map
+        && st.formaForge is map
+        && st.recentPostsConfig is map
+        && st.chromeDefaults is map
+        && st.kadence is map
+        && st.woocommerce is map
+        && st.learnDash is map
+        && st.themeSystems is map;
+    }
+
+    function isValidDefaultStackDoc(data, userId, prefId) {
+      return data is map
+        && data.keys().hasAll(['id', 'ownerId', 'label', 'stack', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'label', 'stack', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == prefId && data.id == 'defaultStack'
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 64
+        && isValidDefaultStackMap(data.stack)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- /users/{userId} (Owner-Only PII Isolated Profile) ---
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if false;
+
+      // --- /users/{userId}/themes/{themeId} (Owner-Only Cloud Theme Library) ---
+      match /themes/{themeId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(themeId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        // Pillar 8: Rule-enforced owner filter (no client trust)
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(themeId)
+          && isValidSavedTheme(incoming(), userId, themeId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentProfileAfter(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(themeId)
+          && isValidSavedTheme(incoming(), userId, themeId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentProfileAfter(userId)
+          && (
+            // Action: Save updated theme blueprint
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'themeName',
+              'slug',
+              'version',
+              'author',
+              'layoutStyle',
+              'blueprint',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(themeId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // --- /users/{userId}/preferences/{prefId} (Owner-Only Default Stack Preset) ---
+      match /preferences/{prefId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && prefId == 'defaultStack'
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if false;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && prefId == 'defaultStack'
+          && isValidDefaultStackDoc(incoming(), userId, prefId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentProfileAfter(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && prefId == 'defaultStack'
+          && isValidDefaultStackDoc(incoming(), userId, prefId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentProfileAfter(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'stack', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && prefId == 'defaultStack'
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}
