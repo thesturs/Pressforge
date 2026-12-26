@@ -605,7 +605,7 @@ export const WIZARD_SITE_ARCHETYPES: WizardSiteArchetype[] = [
     ],
     footerTagline: 'Meridian Academy — Practical Online Education & Cohort Learning.',
     recommendedModules: {
-      slideStudioPro: false,
+      slideStudioPro: true,
       recentPosts: true,
       formaForge: true,
       woocommerce: true,

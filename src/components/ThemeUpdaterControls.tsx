@@ -2,6 +2,7 @@ import {
   AlertCircle,
   CheckCircle2,
   FolderKanban,
+  FolderUp,
   GitBranch,
   Globe,
   RefreshCw,
@@ -28,6 +29,7 @@ interface ThemeUpdaterControlsProps {
   blueprint: WordPressThemeBlueprint;
   onUpdateBlueprint: (updater: (prev: WordPressThemeBlueprint) => WordPressThemeBlueprint) => void;
   idPrefix: string;
+  onOpenSaveToDrive?: () => void;
 }
 
 const SOURCE_MODE_OPTIONS: Array<{
@@ -45,6 +47,7 @@ export function ThemeUpdaterControls({
   blueprint,
   onUpdateBlueprint,
   idPrefix,
+  onOpenSaveToDrive,
 }: ThemeUpdaterControlsProps) {
   const updater = resolveThemeUpdaterConfig(blueprint.themeUpdater);
   const details = getThemeUpdaterResolvedDetails(blueprint);
@@ -257,9 +260,37 @@ export function ThemeUpdaterControls({
                 </p>
               )}
 
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor={`${idPrefix}-updater-drive-name`}
+                  className="text-[11px] font-medium text-slate-600 shrink-0"
+                >
+                  Folder Label
+                </label>
+                <input
+                  id={`${idPrefix}-updater-drive-name`}
+                  type="text"
+                  value={updater.googleDriveFolderName ?? ''}
+                  onChange={(e) => patchUpdater({ googleDriveFolderName: e.target.value })}
+                  placeholder="e.g., Client Theme Releases"
+                  className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                />
+              </div>
+
+              {onOpenSaveToDrive && (
+                <button
+                  type="button"
+                  onClick={onOpenSaveToDrive}
+                  className="w-full min-h-[34px] px-3 py-1.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <FolderUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Publish to Google Drive &amp; Auto-Fill</span>
+                </button>
+              )}
+
               <p className="text-[10px] text-slate-500 leading-relaxed">
                 Share the folder as <strong className="text-slate-700">Anyone with the link can view</strong> and
-                upload <code className="text-[10px] text-slate-700">{slug}-1.1.0.zip</code> (and optional{' '}
+                upload <code className="text-[10px] text-slate-700">{slug}-v1.1.0.zip</code> (and optional{' '}
                 <code className="text-[10px] text-slate-700">theme-update.json</code>, bundled in your ZIP). Works with
                 zero API key, or add an optional Drive API key inside WordPress Admin.
               </p>
@@ -363,6 +394,12 @@ export function ThemeUpdaterControls({
               in <strong className="text-slate-700">Appearance → Theme Setup</strong> or{' '}
               <code className="text-[10px]">wp-config.php</code> ({fnUpper}_GITHUB_TOKEN / {fnUpper}_GDRIVE_API_KEY).
             </p>
+            {updater.lastPublishedVersion && (
+              <p className="text-[10px] text-emerald-700 font-medium pt-0.5">
+                Last saved release: v{updater.lastPublishedVersion}
+                {updater.lastReleaseZipName ? ` (${updater.lastReleaseZipName})` : ''}
+              </p>
+            )}
           </div>
         </div>
       )}

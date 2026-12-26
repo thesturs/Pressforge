@@ -23,6 +23,8 @@ import type {
   ThemeChromeConfig,
   ThemeColors,
   ThemeDarkModeConfig,
+  ThemeReleaseRecord,
+  ThemeReleaseTarget,
   ThemeUpdaterConfig,
   ThemeUpdaterPrimarySource,
   ThemeUpdaterSourceMode,
@@ -197,6 +199,18 @@ export const DEFAULT_MANAGED_PLUGINS: ManagedPluginEntry[] = [
     slug: 'formaforge',
     pluginFile: 'formaforge/formaforge.php',
     description: 'Theme-matched lead capture, consultation, and multi-step forms.',
+    sourceType: 'url',
+    sourceUrl: '',
+    required: false,
+    enabled: true,
+    isCoreSuite: true,
+  },
+  {
+    id: 'blockcraft-pro',
+    name: 'Blockcraft Pro',
+    slug: 'blockcraft-pro',
+    pluginFile: 'blockcraft-pro/blockcraft-pro.php',
+    description: 'Advanced WordPress block library and section builder.',
     sourceType: 'url',
     sourceUrl: '',
     required: false,
@@ -699,14 +713,111 @@ export function resolveThemeUpdaterConfig(
       ? ''
       : base.manifestUrl;
 
+  const cleanFolderName =
+    typeof src.googleDriveFolderName === 'string'
+      ? src.googleDriveFolderName.trim().slice(0, 120)
+      : typeof base.googleDriveFolderName === 'string'
+        ? base.googleDriveFolderName.trim().slice(0, 120)
+        : '';
+
+  const validTarget = (value: unknown): value is ThemeReleaseTarget =>
+    value === 'google-drive' ||
+    value === 'github' ||
+    value === 'github-and-drive' ||
+    value === 'zip';
+
+  const lastPublishedAt =
+    typeof src.lastPublishedAt === 'string' && src.lastPublishedAt.trim()
+      ? src.lastPublishedAt.trim().slice(0, 40)
+      : typeof base.lastPublishedAt === 'string' && base.lastPublishedAt.trim()
+        ? base.lastPublishedAt.trim().slice(0, 40)
+        : undefined;
+
+  const lastPublishedVersion =
+    typeof src.lastPublishedVersion === 'string' && src.lastPublishedVersion.trim()
+      ? sanitizeVersion(src.lastPublishedVersion, '1.0.0')
+      : typeof base.lastPublishedVersion === 'string' && base.lastPublishedVersion.trim()
+        ? sanitizeVersion(base.lastPublishedVersion, '1.0.0')
+        : undefined;
+
+  const lastPublishedTarget = validTarget(src.lastPublishedTarget)
+    ? src.lastPublishedTarget
+    : validTarget(base.lastPublishedTarget)
+      ? base.lastPublishedTarget
+      : undefined;
+
+  const lastReleaseZipName =
+    typeof src.lastReleaseZipName === 'string' && src.lastReleaseZipName.trim()
+      ? src.lastReleaseZipName.trim().slice(0, 100)
+      : typeof base.lastReleaseZipName === 'string' && base.lastReleaseZipName.trim()
+        ? base.lastReleaseZipName.trim().slice(0, 100)
+        : undefined;
+
+  const releaseNotes =
+    typeof src.releaseNotes === 'string'
+      ? src.releaseNotes.trim().slice(0, 400)
+      : typeof base.releaseNotes === 'string'
+        ? base.releaseNotes.trim().slice(0, 400)
+        : '';
+
+  const rawHistory = Array.isArray(src.releaseHistory)
+    ? src.releaseHistory
+    : Array.isArray(base.releaseHistory)
+      ? base.releaseHistory
+      : [];
+
+  const releaseHistory: ThemeReleaseRecord[] = rawHistory
+    .filter((entry): entry is ThemeReleaseRecord => Boolean(entry && typeof entry === 'object'))
+    .slice(0, 12)
+    .map((entry) => {
+      const entryDriveCheck = normalizeGoogleDriveFolderUrl(
+        typeof entry.folderUrl === 'string' ? entry.folderUrl : '',
+      );
+      const entryGhCheck = normalizeGitHubThemeRepoUrl(
+        typeof entry.githubRepoUrl === 'string' ? entry.githubRepoUrl : '',
+      );
+      const cleanRecord: ThemeReleaseRecord = {
+        version: sanitizeVersion(typeof entry.version === 'string' ? entry.version : '1.0.0', '1.0.0'),
+        target: validTarget(entry.target) ? entry.target : 'zip',
+        zipFilename:
+          typeof entry.zipFilename === 'string' && entry.zipFilename.trim()
+            ? entry.zipFilename.trim().slice(0, 100)
+            : 'theme.zip',
+        publishedAt:
+          typeof entry.publishedAt === 'string' && entry.publishedAt.trim()
+            ? entry.publishedAt.trim().slice(0, 40)
+            : new Date().toISOString(),
+      };
+      if (typeof entry.folderName === 'string' && entry.folderName.trim()) {
+        cleanRecord.folderName = entry.folderName.trim().slice(0, 120);
+      }
+      if (entryDriveCheck.valid) {
+        cleanRecord.folderUrl = entryDriveCheck.canonicalUrl;
+      }
+      if (entryGhCheck.valid) {
+        cleanRecord.githubRepoUrl = entryGhCheck.canonicalUrl;
+      }
+      if (typeof entry.note === 'string' && entry.note.trim()) {
+        cleanRecord.note = entry.note.trim().slice(0, 200);
+      }
+      return cleanRecord;
+    });
+
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : base.enabled,
     sourceMode,
     githubRepoUrl: safeGhUrl,
     githubBranch: sanitizeGitHubBranch(branchInput, 'main'),
     googleDriveFolderUrl: safeDriveUrl,
+    ...(cleanFolderName ? { googleDriveFolderName: cleanFolderName } : {}),
     manifestUrl: safeManifestUrl,
     primarySource,
+    ...(lastPublishedAt ? { lastPublishedAt } : {}),
+    ...(lastPublishedVersion ? { lastPublishedVersion } : {}),
+    ...(lastPublishedTarget ? { lastPublishedTarget } : {}),
+    ...(lastReleaseZipName ? { lastReleaseZipName } : {}),
+    ...(releaseNotes ? { releaseNotes } : {}),
+    ...(releaseHistory.length > 0 ? { releaseHistory } : {}),
   };
 }
 
@@ -761,12 +872,20 @@ export function resolvePluginInstallerConfig(
     }
   }
 
+  const resolvedPlugins = Array.isArray(raw.plugins)
+    ? sanitizedList
+    : DEFAULT_MANAGED_PLUGINS.map((p) => ({ ...p }));
+
+  if (Array.isArray(raw.plugins) && !seenSlugs.has('blockcraft-pro')) {
+    const blockcraftDefault = DEFAULT_MANAGED_PLUGINS.find((p) => p.slug === 'blockcraft-pro');
+    if (blockcraftDefault && resolvedPlugins.length < MAX_MANAGED_PLUGINS) {
+      resolvedPlugins.push({ ...blockcraftDefault });
+    }
+  }
+
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_PLUGIN_INSTALLER_CONFIG.enabled,
-    plugins:
-      Array.isArray(raw.plugins)
-        ? sanitizedList
-        : DEFAULT_MANAGED_PLUGINS.map((p) => ({ ...p })),
+    plugins: resolvedPlugins,
   };
 }
 

@@ -523,7 +523,7 @@ export function OptionsGuidePanel({
                 ? `${activeInstallerPlugins.length} plugins in Appearance -> Theme Setup`
                 : 'Disabled',
             whatItControls:
-              'Pre-populates SlideStudio Pro and FormaForge plus any custom plugins via GitHub/HTTPS .zip URLs or bundled local .zip uploads. Use My Default Stack to save your preferred plugin URLs, header heights, scroll behavior, logo display mode, and WooCommerce/LearnDash defaults to local storage and Cloud Sync for instant reuse on future themes.',
+              'Pre-populates SlideStudio Pro, FormaForge, and Blockcraft Pro plus any custom plugins via GitHub/HTTPS .zip URLs or bundled local .zip uploads. Use My Default Stack to save your preferred plugin URLs, header heights, scroll behavior, logo display mode, and WooCommerce/LearnDash defaults to local storage and Cloud Sync for instant reuse on future themes.',
             wordPressImpact:
               'Exports inc/plugin-installer.php and inc/theme-setup.php (plus bundled .zip files under inc/plugins/) to show a dismissible WordPress Admin notice and Step 1 of Appearance -> Theme Setup with one-click Install & Activate buttons.',
             action:

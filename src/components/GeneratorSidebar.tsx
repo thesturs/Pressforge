@@ -170,6 +170,8 @@ interface GeneratorSidebarProps {
   pinnedMegaMenuId?: string | null;
   onPinMegaMenu?: (itemId: string | null) => void;
   onOpenFullMegaMenu?: () => void;
+  onOpenSaveToDrive?: () => void;
+  onOpenThemesLibrary?: () => void;
 }
 
 const LAYOUT_OPTIONS: Array<{ value: LayoutStyle; label: string }> = [
@@ -218,6 +220,8 @@ export function GeneratorSidebar({
   pinnedMegaMenuId = null,
   onPinMegaMenu,
   onOpenFullMegaMenu,
+  onOpenSaveToDrive,
+  onOpenThemesLibrary,
 }: GeneratorSidebarProps) {
   const [refineText, setRefineText] = useState('');
   const [expandedPlugin, setExpandedPlugin] = useState<'ss' | 'rp' | 'ff' | null>('ss');
@@ -1781,6 +1785,7 @@ export function GeneratorSidebar({
             blueprint={blueprint}
             onUpdateBlueprint={onUpdateBlueprint}
             idPrefix="sidebar"
+            onOpenSaveToDrive={onOpenSaveToDrive}
           />
 
           <KadenceArchitectureControls
@@ -1847,6 +1852,8 @@ export function GeneratorSidebar({
             <ul className="space-y-1.5">
               {savedThemes.map((item) => {
                 const isCurrent = item.id === blueprint.id;
+                const hasDrive = Boolean(item.themeUpdater?.googleDriveFolderUrl);
+                const hasGitHub = Boolean(item.themeUpdater?.githubRepoUrl);
                 return (
                   <li
                     key={item.id}
@@ -1859,11 +1866,19 @@ export function GeneratorSidebar({
                     <button
                       type="button"
                       onClick={() => onSelectSavedTheme(item)}
-                      className="flex-1 text-left truncate font-medium hover:text-blue-700 cursor-pointer min-h-[28px]"
+                      className="flex-1 text-left min-w-0 font-medium hover:text-blue-700 cursor-pointer min-h-[28px] flex items-center justify-between gap-2"
                     >
-                      {item.themeName}
-                      <span className="ml-1.5 font-mono text-[11px] text-slate-500">
-                        v{item.version}
+                      <span className="truncate">{item.themeName}</span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {hasDrive && (
+                          <span className="text-[10px] font-medium text-blue-700">Drive</span>
+                        )}
+                        {hasGitHub && (
+                          <span className="text-[10px] font-medium text-slate-600">GH</span>
+                        )}
+                        <span className="font-mono text-[11px] text-slate-500">
+                          v{item.version}
+                        </span>
                       </span>
                     </button>
                     {savedThemes.length > 1 && (
@@ -1880,6 +1895,16 @@ export function GeneratorSidebar({
                 );
               })}
             </ul>
+          )}
+
+          {onOpenThemesLibrary && (
+            <button
+              type="button"
+              onClick={onOpenThemesLibrary}
+              className="w-full min-h-[34px] px-3 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-blue-700 cursor-pointer"
+            >
+              Manage All Themes &amp; Update Sources →
+            </button>
           )}
         </section>
       </div>

@@ -76,6 +76,15 @@ import { ThemeFilesPanel } from './components/ThemeFilesPanel';
 import { PluginCompatPanel } from './components/PluginCompatPanel';
 import { OptionsGuidePanel } from './components/OptionsGuidePanel';
 import { HelpModal } from './components/HelpModal';
+import { SaveToDriveModal } from './components/SaveToDriveModal';
+import { ThemesLibraryPanel } from './components/ThemesLibraryPanel';
+import {
+  createDuplicateThemeBlueprint,
+  createFreshThemeBlueprint,
+  MAX_LOCAL_THEMES,
+  mergeTrackedThemes,
+  recordThemeRelease,
+} from './utils/themeTracker';
 
 const STORAGE_KEY = 'pressforge_saved_themes_v1';
 const BUILDER_MODE_STORAGE_KEY = 'pressforge_builder_mode_v1';
@@ -157,6 +166,7 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [saveToDriveOpen, setSaveToDriveOpen] = useState<boolean>(false);
   const [requestedFilePath, setRequestedFilePath] = useState<string | null>(null);
   const [generationMode, setGenerationMode] = useState<GenerationMode>('fast');
   const [referenceImage, setReferenceImage] = useState<ReferenceImageState | null>(null);
@@ -185,18 +195,19 @@ export default function App() {
   const streamAbortRef = useRef<AbortController | null>(null);
   const preStreamBlueprintRef = useRef<WordPressThemeBlueprint | null>(null);
 
-  // Merge cloud & local library when signed in; local-only in guest mode
+  // Merge cloud & local library when signed in so no local-only theme is ever hidden
   const displayedSavedThemes = useMemo(() => {
     if (!isSignedIn) return localThemes;
-    if (cloudThemes.length === 0) return localThemes;
-    return cloudThemes;
+    return mergeTrackedThemes(localThemes, cloudThemes);
   }, [isSignedIn, cloudThemes, localThemes]);
 
-  const localOnlyThemeCount = useMemo(() => {
-    if (!isSignedIn) return 0;
+  const localOnlyThemeIds = useMemo(() => {
+    if (!isSignedIn) return new Set<string>();
     const cloudIds = new Set(cloudThemes.map((t) => t.id));
-    return localThemes.filter((t) => !cloudIds.has(t.id)).length;
+    return new Set(localThemes.filter((t) => !cloudIds.has(t.id)).map((t) => t.id));
   }, [isSignedIn, cloudThemes, localThemes]);
+
+  const localOnlyThemeCount = localOnlyThemeIds.size;
 
   const effectiveDefaultStack = useMemo<StudioDefaultStack | null>(() => {
     if (isSignedIn && cloudDefaultStack) return cloudDefaultStack;
@@ -283,7 +294,10 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(localThemes.slice(0, 8)));
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(localThemes.slice(0, MAX_LOCAL_THEMES)),
+      );
     } catch {
       // Ignore storage quota issues
     }
@@ -317,7 +331,7 @@ export default function App() {
   const upsertLocalTheme = useCallback((nextTheme: WordPressThemeBlueprint) => {
     setLocalThemes((prev) => {
       const filtered = prev.filter((t) => t.id !== nextTheme.id);
-      return [nextTheme, ...filtered].slice(0, 8);
+      return [nextTheme, ...filtered].slice(0, MAX_LOCAL_THEMES);
     });
   }, []);
 
@@ -675,32 +689,54 @@ export default function App() {
     [activeTab, blueprint, consumeThemeSseStream, generationMode, upsertLocalTheme],
   );
 
-  const handleExportZip = useCallback(async () => {
-    setIsExporting(true);
-    setErrorMessage(null);
-    try {
-      const result = await downloadWordPressThemeZip(blueprint, {
-        heroAsset: bundledHeroAsset,
-        logoAsset: bundledLogoAsset,
-        bundledPluginAssets,
-      });
-      setExportNotice(
-        `Exported ${result.filename} (${result.fileCount} files, ${(result.totalBytes / 1024).toFixed(1)} KB)`,
-      );
-      window.setTimeout(() => setExportNotice(null), 5000);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Failed to package WordPress theme ZIP.',
-      );
-    } finally {
-      setIsExporting(false);
-    }
-  }, [blueprint, bundledHeroAsset, bundledLogoAsset, bundledPluginAssets]);
+  const handleExportThemeZip = useCallback(
+    async (targetTheme: WordPressThemeBlueprint) => {
+      setIsExporting(true);
+      setErrorMessage(null);
+      try {
+        const isCurrent = targetTheme.id === blueprint.id;
+        const result = await downloadWordPressThemeZip(targetTheme, {
+          heroAsset: isCurrent ? bundledHeroAsset : null,
+          logoAsset: isCurrent ? bundledLogoAsset : null,
+          bundledPluginAssets: isCurrent ? bundledPluginAssets : {},
+        });
+        const logged = recordThemeRelease(targetTheme, {
+          target: 'zip',
+          zipFilename: result.filename,
+          version: targetTheme.version,
+        });
+        upsertLocalTheme(logged);
+        if (isCurrent) {
+          setBlueprint(logged);
+        }
+        if (isSignedIn) {
+          void saveThemeToCloud(logged).catch(() => {});
+        }
+        setExportNotice(
+          `Exported ${result.filename} (${result.fileCount} files, ${(result.totalBytes / 1024).toFixed(1)} KB) · Logged in My Themes`,
+        );
+        window.setTimeout(() => setExportNotice(null), 5000);
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Failed to package WordPress theme ZIP.',
+        );
+      } finally {
+        setIsExporting(false);
+      }
+    },
+    [blueprint.id, bundledHeroAsset, bundledLogoAsset, bundledPluginAssets, isSignedIn, saveThemeToCloud, upsertLocalTheme],
+  );
+
+  const handleExportZip = useCallback(
+    () => handleExportThemeZip(blueprint),
+    [blueprint, handleExportThemeZip],
+  );
 
   const handleSelectDesktopTab = useCallback((tab: WorkspaceTab) => {
     setActiveTab(tab);
     if (tab === 'preview' || tab === 'css') setMobileView('preview');
     if (tab === 'files') setMobileView('files');
+    if (tab === 'themes') setMobileView('themes');
     if (tab === 'plugins') setMobileView('plugins');
     if (tab === 'guide') setMobileView('guide');
   }, []);
@@ -709,16 +745,83 @@ export default function App() {
     setMobileView(nav);
     if (nav === 'preview') setActiveTab('preview');
     if (nav === 'files') setActiveTab('files');
+    if (nav === 'themes') setActiveTab('themes');
     if (nav === 'plugins') setActiveTab('plugins');
     if (nav === 'guide') setActiveTab('guide');
   }, []);
 
-  const handleSelectSavedTheme = useCallback((theme: WordPressThemeBlueprint) => {
-    dirtyForCloudRef.current = false;
-    lastCloudFingerprintRef.current = getBlueprintSyncFingerprint(theme);
-    setBlueprint(theme);
+  const handleSelectSavedTheme = useCallback(
+    (theme: WordPressThemeBlueprint, switchToPreview = false) => {
+      dirtyForCloudRef.current = false;
+      lastCloudFingerprintRef.current = getBlueprintSyncFingerprint(theme);
+      setBlueprint(theme);
+      setErrorMessage(null);
+      if (switchToPreview) {
+        setActiveTab('preview');
+        setMobileView('preview');
+      }
+    },
+    [],
+  );
+
+  const handleCreateNewTheme = useCallback(() => {
+    const fresh = createFreshThemeBlueprint(DEFAULT_THEME_BLUEPRINT, displayedSavedThemes);
+    dirtyForCloudRef.current = true;
+    upsertLocalTheme(fresh);
+    setBlueprint(fresh);
     setErrorMessage(null);
-  }, []);
+    if (isSignedIn) {
+      void saveThemeToCloud(fresh).catch(() => {});
+    }
+    setExportNotice(`Created "${fresh.themeName}" · Ready to edit and track separately`);
+    window.setTimeout(() => setExportNotice(null), 4000);
+  }, [displayedSavedThemes, isSignedIn, saveThemeToCloud, upsertLocalTheme]);
+
+  const handleDuplicateTheme = useCallback(
+    (source: WordPressThemeBlueprint) => {
+      const copy = createDuplicateThemeBlueprint(source, { preserveSources: false });
+      dirtyForCloudRef.current = true;
+      upsertLocalTheme(copy);
+      setBlueprint(copy);
+      setErrorMessage(null);
+      if (isSignedIn) {
+        void saveThemeToCloud(copy).catch(() => {});
+      }
+      setExportNotice(`Duplicated "${source.themeName}" as "${copy.themeName}"`);
+      window.setTimeout(() => setExportNotice(null), 4000);
+    },
+    [isSignedIn, saveThemeToCloud, upsertLocalTheme],
+  );
+
+  const handleUpdateThemeRecord = useCallback(
+    (updated: WordPressThemeBlueprint, notice?: string) => {
+      upsertLocalTheme(updated);
+      if (updated.id === blueprint.id) {
+        setBlueprint(updated);
+        lastCloudFingerprintRef.current = getBlueprintSyncFingerprint(updated);
+      }
+      if (isSignedIn) {
+        void saveThemeToCloud(updated).catch(() => {});
+      }
+      if (notice) {
+        setExportNotice(notice);
+        window.setTimeout(() => setExportNotice(null), 4000);
+      }
+    },
+    [blueprint.id, isSignedIn, saveThemeToCloud, upsertLocalTheme],
+  );
+
+  const handleOpenSaveToDriveForTheme = useCallback(
+    (theme: WordPressThemeBlueprint) => {
+      if (theme.id !== blueprint.id) {
+        dirtyForCloudRef.current = false;
+        lastCloudFingerprintRef.current = getBlueprintSyncFingerprint(theme);
+        setBlueprint(theme);
+      }
+      setSaveToDriveOpen(true);
+    },
+    [blueprint.id],
+  );
 
   const handleDeleteSavedTheme = useCallback(
     (id: string) => {
@@ -1061,6 +1164,8 @@ export default function App() {
         }}
         onExportZip={topBarExportHandler}
         isExporting={topBarExporting}
+        onSaveToDrive={() => setSaveToDriveOpen(true)}
+        showSaveToDrive={!canExportUpgrade}
       />
 
       {/* Mobile / Tablet Single-Row Section Switcher (fits 390px with zero clipping) */}
@@ -1095,10 +1200,11 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div role="tablist" aria-label="Studio views" className="grid grid-cols-5 gap-1">
+          <div role="tablist" aria-label="Studio views" className="grid grid-cols-6 gap-1">
             {(
               [
-                { id: 'generator', label: 'Builder' },
+                { id: 'generator', label: 'Build' },
+                { id: 'themes', label: 'Themes' },
                 { id: 'preview', label: 'Preview' },
                 { id: 'files', label: 'Files' },
                 { id: 'plugins', label: 'Plugins' },
@@ -1111,7 +1217,7 @@ export default function App() {
                 role="tab"
                 aria-selected={mobileView === tab.id}
                 onClick={() => handleSelectMobileNav(tab.id)}
-                className={`min-h-[40px] px-1.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
+                className={`min-h-[40px] px-1 py-1.5 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
                   mobileView === tab.id
                     ? 'bg-slate-900 text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -1267,6 +1373,8 @@ export default function App() {
               onUpdateMegaMenu={handleUpdateMegaMenu}
               pinnedMegaMenuId={pinnedMegaMenuId}
               onPinMegaMenu={setPinnedMegaMenuId}
+              onOpenSaveToDrive={() => setSaveToDriveOpen(true)}
+              onOpenThemesLibrary={() => handleSelectDesktopTab('themes')}
             />
           )}
 
@@ -1339,6 +1447,8 @@ export default function App() {
               pinnedMegaMenuId={pinnedMegaMenuId}
               onPinMegaMenu={setPinnedMegaMenuId}
               onOpenFullMegaMenu={() => handleSelectDesktopTab('css')}
+              onOpenSaveToDrive={() => setSaveToDriveOpen(true)}
+              onOpenThemesLibrary={() => handleSelectDesktopTab('themes')}
             />
           )}
         </aside>
@@ -1377,6 +1487,7 @@ export default function App() {
                       id: 'files',
                       label: `Theme Files (${generatedFiles.length + bundledBinaryCount})`,
                     },
+                    { id: 'themes', label: `My Themes (${displayedSavedThemes.length})` },
                     { id: 'plugins', label: 'Plugin Compatibility' },
                     { id: 'guide', label: 'Options Guide' },
                   ] as const
@@ -1528,6 +1639,25 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'themes' && (
+            <ThemesLibraryPanel
+              themes={displayedSavedThemes}
+              activeThemeId={blueprint.id}
+              isSignedIn={isSignedIn}
+              cloudSyncStatus={cloudSyncStatus}
+              localOnlyThemeIds={localOnlyThemeIds}
+              isExporting={isExporting}
+              onSelectTheme={handleSelectSavedTheme}
+              onCreateNewTheme={handleCreateNewTheme}
+              onDuplicateTheme={handleDuplicateTheme}
+              onDeleteTheme={handleDeleteSavedTheme}
+              onUpdateThemeRecord={handleUpdateThemeRecord}
+              onOpenSaveToDriveForTheme={handleOpenSaveToDriveForTheme}
+              onExportThemeZip={(t) => void handleExportThemeZip(t)}
+              onImportLocalToCloud={() => void handleImportLocalToCloud()}
+            />
+          )}
+
           {activeTab === 'plugins' && (
             <PluginCompatPanel
               blueprint={blueprint}
@@ -1581,6 +1711,26 @@ export default function App() {
       </footer>
 
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <SaveToDriveModal
+        open={saveToDriveOpen}
+        onClose={() => setSaveToDriveOpen(false)}
+        blueprint={blueprint}
+        bundledHeroAsset={bundledHeroAsset}
+        bundledLogoAsset={bundledLogoAsset}
+        bundledPluginAssets={bundledPluginAssets}
+        onApplyPublishedBlueprint={(updated) => {
+          setBlueprint(updated);
+          upsertLocalTheme(updated);
+          dirtyForCloudRef.current = true;
+          if (isSignedIn) {
+            void saveThemeToCloud(updated).catch(() => {});
+          }
+          setExportNotice(
+            `Saved ${updated.slug}-v${updated.version}.zip to Google Drive & updated Theme Auto-Updates`,
+          );
+          window.setTimeout(() => setExportNotice(null), 5000);
+        }}
+      />
     </div>
   );
 }

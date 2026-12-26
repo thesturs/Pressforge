@@ -115,13 +115,13 @@ export function buildSampleThemeUpdateManifestJson(bp: WordPressThemeBlueprint):
     version,
     package:
       details.sourceMode === 'google-drive' || details.sourceMode === 'github-and-drive'
-        ? `${slug}-${version}.zip`
-        : `https://updates.example.com/themes/${slug}-${version}.zip`,
+        ? `${slug}-v${version}.zip`
+        : `https://updates.example.com/themes/${slug}-v${version}.zip`,
     url: details.updateUri || `https://example.com/themes/${slug}/`,
     requires: '6.5',
     tested: '6.7',
     requires_php: '8.0',
-    changelog: `Release ${version} of ${bp.themeName}. Upload a newer ${slug}-X.Y.Z.zip and bump the version field to trigger native WordPress updates.`,
+    changelog: `Release ${version} of ${bp.themeName}. Upload a newer ${slug}-vX.Y.Z.zip and bump the version field to trigger native WordPress updates.`,
   };
 
   return `${JSON.stringify(manifest, null, 2)}\n`;

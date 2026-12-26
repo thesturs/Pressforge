@@ -329,8 +329,9 @@ ${headerPositionCss}
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
-  height: var(--wp-header-height);
+  height: auto;
   min-height: var(--wp-header-height);
+  padding-block: 0.35rem;
   transition: height 180ms cubic-bezier(0.16, 1, 0.3, 1), min-height 180ms cubic-bezier(0.16, 1, 0.3, 1), padding 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -344,7 +345,7 @@ ${headerPositionCss}
 }
 
 .site-header.is-scrolled[data-scroll-behavior="shrink"] .site-header__inner {
-  height: var(--wp-header-shrink-height);
+  height: auto;
   min-height: var(--wp-header-shrink-height);
 }
 
@@ -525,7 +526,7 @@ ${headerPositionCss}
 
 .site-header__inner--zones3 {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 1.25rem;
 }
@@ -533,13 +534,14 @@ ${headerPositionCss}
 .site-header__zone {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
+  gap: 0.75rem;
+  flex-wrap: nowrap;
   min-width: 0;
 }
 
 .site-header__zone--left {
   justify-content: flex-start;
+  flex-shrink: 0;
 }
 
 .site-header__zone--center {
@@ -548,10 +550,12 @@ ${headerPositionCss}
 
 .site-header__zone--right {
   justify-content: flex-end;
+  flex-shrink: 0;
 }
 
 .site-header__inner--center .site-header__zone {
   justify-content: center;
+  flex-wrap: wrap;
 }
 
 .site-header__cta {
@@ -636,6 +640,8 @@ ${headerPositionCss}
   font-size: 0.75rem;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: border-color 150ms ease, background-color 150ms ease;
 }
@@ -646,8 +652,11 @@ ${headerPositionCss}
 
 .primary-navigation ul {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.75rem;
+  justify-content: center;
+  column-gap: 1.5rem;
+  row-gap: 0.35rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -907,8 +916,13 @@ ${headerPositionCss}
   border-top: 1px solid var(--wp-border);
 }
 
+@media (max-width: 1024px) {
+  .pf-hero-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 960px) {
-  .pf-hero-grid,
   .pf-features-grid,
   .pf-contact-grid {
     grid-template-columns: 1fr;
@@ -1088,12 +1102,12 @@ ${headerPositionCss}
 
 @media (max-width: 768px) {
   .site-header__inner {
-    height: var(--wp-header-height-mobile);
+    height: auto;
     min-height: var(--wp-header-height-mobile);
   }
 
   .site-header.is-scrolled[data-scroll-behavior="shrink"] .site-header__inner {
-    height: var(--wp-header-shrink-height-mobile);
+    height: auto;
     min-height: var(--wp-header-shrink-height-mobile);
   }
 
@@ -3128,8 +3142,10 @@ ${footerColBlocks.join('\n')}
 					?>
 				</nav>
 			<?php endif; ?>
+				</div>
+			</div>
 		</div>
-	</div>
+	<?php endif; ?>
 </footer>
 <?php endif; ?>
 <?php ${hookAfter} ?>
@@ -3151,7 +3167,7 @@ function buildHeroSlideStudioPhp(
   const ssP = sanitizeCssClassPrefix(ss.cssPrefix, 'slidestudio');
   const fallbackHeroHtml = heroAsset
     ? `\t\t\t\t\t\t\t<img src="<?php echo esc_url( get_template_directory_uri() . '/${escapePhpSingleQuoted(heroAsset.relativePath)}' ); ?>" alt="<?php echo esc_attr( '${escapePhpSingleQuoted(bp.themeName)}' ); ?>" style="width:100%;height:100%;object-fit:cover;display:block;" />`
-    : `\t\t\t\t\t\t\t<div style="width:100%;height:100%;display:flex;align-items:flex-end;padding:2rem;background:linear-gradient(135deg, var(--wp-primary), var(--wp-ink));color:#fff;">
+    : `\t\t\t\t\t\t\t<div style="width:100%;height:100%;min-height:220px;display:flex;align-items:flex-end;padding:2rem;background:linear-gradient(135deg, color-mix(in srgb, var(--wp-primary) 88%, #0f172a) 0%, #0f172a 100%);color:#ffffff;">
 \t\t\t\t\t\t\t\t<div>
 \t\t\t\t\t\t\t\t\t<p style="margin:0 0 0.25rem;font-size:0.8125rem;opacity:0.85;">SlideStudio Pro Region</p>
 \t\t\t\t\t\t\t\t\t<p style="margin:0;font-weight:600;"><?php echo esc_html( '[${escapePhpSingleQuoted(shortcode)} id="hero"]' ); ?></p>
@@ -3399,7 +3415,7 @@ function buildFrontPagePhp(
     ? `\t\t\t\t\t\t<div style="border-radius:var(--wp-radius);overflow:hidden;border:1px solid var(--wp-border);aspect-ratio:16/9;">
 \t\t\t\t\t\t\t<img src="<?php echo esc_url( get_template_directory_uri() . '/${escapePhpSingleQuoted(heroAsset.relativePath)}' ); ?>" alt="<?php echo esc_attr( '${safeThemeName}' ); ?>" style="width:100%;height:100%;object-fit:cover;display:block;" />
 \t\t\t\t\t\t</div>`
-    : `\t\t\t\t\t\t<div style="border-radius:var(--wp-radius);border:1px solid var(--wp-border);background:linear-gradient(135deg, var(--wp-primary), var(--wp-ink));color:#fff;aspect-ratio:16/9;display:flex;align-items:flex-end;padding:2rem;">
+    : `\t\t\t\t\t\t<div style="border-radius:var(--wp-radius);border:1px solid var(--wp-border);background:linear-gradient(135deg, color-mix(in srgb, var(--wp-primary) 88%, #0f172a) 0%, #0f172a 100%);color:#ffffff;aspect-ratio:16/9;min-height:220px;display:flex;align-items:flex-end;padding:2rem;">
 \t\t\t\t\t\t\t<div>
 \t\t\t\t\t\t\t\t<p style="margin:0 0 0.25rem;font-size:0.8125rem;opacity:0.85;"><?php esc_html_e( 'Homepage Full-Width Hero Area', '${slug}' ); ?></p>
 \t\t\t\t\t\t\t\t<p style="margin:0;font-weight:600;"><?php echo esc_html( '${safeThemeName}' ); ?></p>

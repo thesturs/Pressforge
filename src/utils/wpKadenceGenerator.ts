@@ -391,8 +391,12 @@ if ( ! function_exists( '${fn}_build_kadence_dynamic_css' ) ) {
 			->add_property( '--wp-muted', $palette5 )
 			->add_property( '--wp-border', $palette7 );
 
-		// Dark Mode 9-token override
-		$css->set_selector( '[data-theme="dark"]' )
+${
+  bp.darkMode.strategy === 'off'
+    ? ''
+    : bp.darkMode.strategy === 'default-dark'
+      ? `		// Dark Mode 9-token & --wp-* override (default-dark)
+		$css->set_selector( ':root:not([data-theme="light"]), :root[data-theme="dark"]' )
 			->add_property( '--global-palette1', '${darkPalette.palette1}' )
 			->add_property( '--global-palette2', '${darkPalette.palette2}' )
 			->add_property( '--global-palette3', '${darkPalette.palette3}' )
@@ -401,7 +405,59 @@ if ( ! function_exists( '${fn}_build_kadence_dynamic_css' ) ) {
 			->add_property( '--global-palette6', '${darkPalette.palette6}' )
 			->add_property( '--global-palette7', '${darkPalette.palette7}' )
 			->add_property( '--global-palette8', '${darkPalette.palette8}' )
-			->add_property( '--global-palette9', '${darkPalette.palette9}' );
+			->add_property( '--global-palette9', '${darkPalette.palette9}' )
+			->add_property( '--global-palette-accent', '${bp.darkMode.colors.accent}' )
+			->add_property( '--wp-primary', '${bp.darkMode.colors.primary}' )
+			->add_property( '--wp-accent', '${bp.darkMode.colors.accent}' )
+			->add_property( '--wp-bg', '${bp.darkMode.colors.background}' )
+			->add_property( '--wp-surface', '${bp.darkMode.colors.surface}' )
+			->add_property( '--wp-ink', '${bp.darkMode.colors.ink}' )
+			->add_property( '--wp-muted', '${bp.darkMode.colors.muted}' )
+			->add_property( '--wp-border', '${bp.darkMode.colors.border}' );
+`
+      : `		// Dark Mode 9-token & --wp-* override (explicit toggle)
+		$css->set_selector( ':root[data-theme="dark"]' )
+			->add_property( '--global-palette1', '${darkPalette.palette1}' )
+			->add_property( '--global-palette2', '${darkPalette.palette2}' )
+			->add_property( '--global-palette3', '${darkPalette.palette3}' )
+			->add_property( '--global-palette4', '${darkPalette.palette4}' )
+			->add_property( '--global-palette5', '${darkPalette.palette5}' )
+			->add_property( '--global-palette6', '${darkPalette.palette6}' )
+			->add_property( '--global-palette7', '${darkPalette.palette7}' )
+			->add_property( '--global-palette8', '${darkPalette.palette8}' )
+			->add_property( '--global-palette9', '${darkPalette.palette9}' )
+			->add_property( '--global-palette-accent', '${bp.darkMode.colors.accent}' )
+			->add_property( '--wp-primary', '${bp.darkMode.colors.primary}' )
+			->add_property( '--wp-accent', '${bp.darkMode.colors.accent}' )
+			->add_property( '--wp-bg', '${bp.darkMode.colors.background}' )
+			->add_property( '--wp-surface', '${bp.darkMode.colors.surface}' )
+			->add_property( '--wp-ink', '${bp.darkMode.colors.ink}' )
+			->add_property( '--wp-muted', '${bp.darkMode.colors.muted}' )
+			->add_property( '--wp-border', '${bp.darkMode.colors.border}' );
+
+		// System OS dark mode parity when user has not explicitly selected light mode
+		$css->start_media_query( '@media (prefers-color-scheme: dark)' );
+		$css->set_selector( ':root:not([data-theme="light"])' )
+			->add_property( '--global-palette1', '${darkPalette.palette1}' )
+			->add_property( '--global-palette2', '${darkPalette.palette2}' )
+			->add_property( '--global-palette3', '${darkPalette.palette3}' )
+			->add_property( '--global-palette4', '${darkPalette.palette4}' )
+			->add_property( '--global-palette5', '${darkPalette.palette5}' )
+			->add_property( '--global-palette6', '${darkPalette.palette6}' )
+			->add_property( '--global-palette7', '${darkPalette.palette7}' )
+			->add_property( '--global-palette8', '${darkPalette.palette8}' )
+			->add_property( '--global-palette9', '${darkPalette.palette9}' )
+			->add_property( '--global-palette-accent', '${bp.darkMode.colors.accent}' )
+			->add_property( '--wp-primary', '${bp.darkMode.colors.primary}' )
+			->add_property( '--wp-accent', '${bp.darkMode.colors.accent}' )
+			->add_property( '--wp-bg', '${bp.darkMode.colors.background}' )
+			->add_property( '--wp-surface', '${bp.darkMode.colors.surface}' )
+			->add_property( '--wp-ink', '${bp.darkMode.colors.ink}' )
+			->add_property( '--wp-muted', '${bp.darkMode.colors.muted}' )
+			->add_property( '--wp-border', '${bp.darkMode.colors.border}' );
+		$css->stop_media_query();
+`
+}
 
 		// Container Width Modes (Normal / Narrow / Full Width)
 		$css->set_selector( '.pf-container-narrow .pf-container, .content-width-narrow .pf-content-shell' )

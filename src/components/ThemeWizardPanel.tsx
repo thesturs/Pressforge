@@ -90,6 +90,8 @@ interface ThemeWizardPanelProps {
   onUpdateMegaMenu?: (next: MegaMenuConfig) => void;
   pinnedMegaMenuId?: string | null;
   onPinMegaMenu?: (itemId: string | null) => void;
+  onOpenSaveToDrive?: () => void;
+  onOpenThemesLibrary?: () => void;
 }
 
 const WIZARD_STEPS = [
@@ -153,6 +155,8 @@ export function ThemeWizardPanel({
   onUpdateMegaMenu,
   pinnedMegaMenuId = null,
   onPinMegaMenu,
+  onOpenSaveToDrive,
+  onOpenThemesLibrary,
 }: ThemeWizardPanelProps) {
   const [hasCustomCopy, setHasCustomCopy] = useState(false);
   const [preserveCopyOnSwitch, setPreserveCopyOnSwitch] = useState(false);
@@ -1318,6 +1322,7 @@ export function ThemeWizardPanel({
               blueprint={blueprint}
               onUpdateBlueprint={onUpdateBlueprint}
               idPrefix="wizard"
+              onOpenSaveToDrive={onOpenSaveToDrive}
             />
 
             {/* WooCommerce Branch */}
@@ -2161,39 +2166,64 @@ export function ThemeWizardPanel({
           </button>
 
           {showSavedDrawer && (
-            <ul className="mt-2 space-y-1.5">
-              {savedThemes.map((item) => {
-                const isCurrent = item.id === blueprint.id;
-                return (
-                  <li key={item.id} className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onSelectSavedTheme(item)}
-                      className={`flex-1 min-w-0 text-left px-2.5 py-2 rounded-md border text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                        isCurrent
-                          ? 'border-blue-600 bg-blue-50/70 text-blue-950 font-semibold'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span className="truncate">{item.themeName}</span>
-                      <span className="font-mono text-[11px] text-slate-400 shrink-0 tabular-nums">
-                        v{item.version}
-                      </span>
-                    </button>
-                    {savedThemes.length > 1 && (
+            <div className="mt-2 space-y-2">
+              <ul className="space-y-1.5">
+                {savedThemes.map((item) => {
+                  const isCurrent = item.id === blueprint.id;
+                  const hasDrive = Boolean(item.themeUpdater?.googleDriveFolderUrl);
+                  const hasGitHub = Boolean(item.themeUpdater?.githubRepoUrl);
+                  return (
+                    <li key={item.id} className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => onDeleteSavedTheme(item.id)}
-                        aria-label={`Delete ${item.themeName}`}
-                        className="p-2 text-slate-400 hover:text-red-600 rounded-md hover:bg-red-50 cursor-pointer"
+                        onClick={() => onSelectSavedTheme(item)}
+                        className={`flex-1 min-w-0 text-left px-2.5 py-2 rounded-md border text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                          isCurrent
+                            ? 'border-blue-600 bg-blue-50/70 text-blue-950 font-semibold'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span className="truncate">{item.themeName}</span>
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          {hasDrive && (
+                            <span className="text-[10px] font-medium text-blue-700" title="Google Drive folder saved">
+                              Drive
+                            </span>
+                          )}
+                          {hasGitHub && (
+                            <span className="text-[10px] font-medium text-slate-600" title="GitHub repository saved">
+                              GH
+                            </span>
+                          )}
+                          <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                            v{item.version}
+                          </span>
+                        </span>
                       </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                      {savedThemes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSavedTheme(item.id)}
+                          aria-label={`Delete ${item.themeName}`}
+                          className="p-2 text-slate-400 hover:text-red-600 rounded-md hover:bg-red-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {onOpenThemesLibrary && (
+                <button
+                  type="button"
+                  onClick={onOpenThemesLibrary}
+                  className="w-full min-h-[32px] px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-blue-700 cursor-pointer"
+                >
+                  Manage All Themes &amp; Update Sources →
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>

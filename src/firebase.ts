@@ -6,10 +6,22 @@ import firebaseConfig from '../firebase-applet-config.json';
 export const app = initializeApp(firebaseConfig);
 
 // Pass the provisioned named Firestore database ID explicitly
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// (guard against config refreshes after OAuth setup omitting firestoreDatabaseId)
+const firestoreDatabaseId =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId?.trim() ||
+  'ai-studio-pressforgestudio-32ad4b2f-53d0-47c0-80a3-14bdf65968aa';
+export const db = getFirestore(app, firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive'] as const;
+
+export const googleDriveProvider = new GoogleAuthProvider();
+for (const scope of GOOGLE_DRIVE_SCOPES) {
+  googleDriveProvider.addScope(scope);
+}
+googleDriveProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',

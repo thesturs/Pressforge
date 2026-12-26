@@ -543,61 +543,61 @@ if ( ! class_exists( '${fn}_Mega_Menu_Walker' ) ) {
 		private $mega_promo = null;
 
 		public function start_lvl( &$output, $depth = 0, $args = null ) {
-			$indent = str_repeat( "\t", $depth );
+			$indent = str_repeat( "\\t", $depth );
 			if ( 0 === (int) $depth && $this->in_mega_menu ) {
 				$cols  = max( 2, min( 4, (int) $this->mega_columns ) );
 				$width = in_array( $this->mega_width, array( 'container', 'full', 'auto' ), true ) ? $this->mega_width : 'container';
 				$has_promo_cls = ! empty( $this->mega_promo ) ? ' pf-mega-panel__inner--with-promo' : '';
-				$output .= "\n{$indent}<div class=\"pf-mega-panel pf-mega-panel--" . esc_attr( $width ) . "\" data-mega-cols=\"" . esc_attr( $cols ) . "\">\n";
-				$output .= "{$indent}\t<div class=\"pf-mega-panel__inner{$has_promo_cls}\">\n";
-				$output .= "{$indent}\t\t<ul class=\"sub-menu pf-mega-grid pf-mega-grid--cols-" . esc_attr( $cols ) . "\">\n";
+				$output .= "\\n{$indent}<div class=\\"pf-mega-panel pf-mega-panel--" . esc_attr( $width ) . "\\" data-mega-cols=\\"" . esc_attr( $cols ) . "\\">\\n";
+				$output .= "{$indent}\\t<div class=\\"pf-mega-panel__inner{$has_promo_cls}\\">\\n";
+				$output .= "{$indent}\\t\\t<ul class=\\"sub-menu pf-mega-grid pf-mega-grid--cols-" . esc_attr( $cols ) . "\\">\\n";
 				return;
 			}
 
 			if ( $this->in_mega_menu && 1 === (int) $depth ) {
-				$output .= "\n{$indent}<ul class=\"sub-menu pf-mega-col__list\">\n";
+				$output .= "\\n{$indent}<ul class=\\"sub-menu pf-mega-col__list\\">\\n";
 				return;
 			}
 
-			$output .= "\n{$indent}<ul class=\"sub-menu pf-nav-dropdown\">\n";
+			$output .= "\\n{$indent}<ul class=\\"sub-menu pf-nav-dropdown\\">\\n";
 		}
 
 		public function end_lvl( &$output, $depth = 0, $args = null ) {
-			$indent = str_repeat( "\t", $depth );
+			$indent = str_repeat( "\\t", $depth );
 			if ( 0 === (int) $depth && $this->in_mega_menu ) {
-				$output .= "{$indent}\t\t</ul>\n";
+				$output .= "{$indent}\\t\\t</ul>\\n";
 				if ( ! empty( $this->mega_promo ) ) {
 					$promo   = $this->mega_promo;
-					$output .= "{$indent}\t\t<aside class=\"pf-mega-promo\">\n";
+					$output .= "{$indent}\\t\\t<aside class=\\"pf-mega-promo\\">\\n";
 					if ( ! empty( $promo['img'] ) ) {
-						$output .= "{$indent}\t\t\t<img class=\"pf-mega-promo__img\" src=\"" . esc_url( $promo['img'] ) . "\" alt=\"" . esc_attr( $promo['title'] ) . "\" loading=\"lazy\" />\n";
+						$output .= "{$indent}\\t\\t\\t<img class=\\"pf-mega-promo__img\\" src=\\"" . esc_url( $promo['img'] ) . "\\" alt=\\"" . esc_attr( $promo['title'] ) . "\\" loading=\\"lazy\\" />\\n";
 					}
 					if ( ! empty( $promo['eyebrow'] ) ) {
-						$output .= "{$indent}\t\t\t<span class=\"pf-mega-promo__eyebrow\">" . esc_html( $promo['eyebrow'] ) . "</span>\n";
+						$output .= "{$indent}\\t\\t\\t<span class=\\"pf-mega-promo__eyebrow\\">" . esc_html( $promo['eyebrow'] ) . "</span>\\n";
 					}
 					if ( ! empty( $promo['title'] ) ) {
-						$output .= "{$indent}\t\t\t<strong class=\"pf-mega-promo__title\">" . esc_html( $promo['title'] ) . "</strong>\n";
+						$output .= "{$indent}\\t\\t\\t<strong class=\\"pf-mega-promo__title\\">" . esc_html( $promo['title'] ) . "</strong>\\n";
 					}
 					if ( ! empty( $promo['desc'] ) ) {
-						$output .= "{$indent}\t\t\t<p class=\"pf-mega-promo__desc\">" . esc_html( $promo['desc'] ) . "</p>\n";
+						$output .= "{$indent}\\t\\t\\t<p class=\\"pf-mega-promo__desc\\">" . esc_html( $promo['desc'] ) . "</p>\\n";
 					}
 					if ( ! empty( $promo['cta'] ) && ! empty( $promo['url'] ) ) {
-						$output .= "{$indent}\t\t\t<a class=\"pf-mega-promo__cta\" href=\"" . esc_url( $promo['url'] ) . "\">" . esc_html( $promo['cta'] ) . "</a>\n";
+						$output .= "{$indent}\\t\\t\\t<a class=\\"pf-mega-promo__cta\\" href=\\"" . esc_url( $promo['url'] ) . "\\">" . esc_html( $promo['cta'] ) . "</a>\\n";
 					}
-					$output .= "{$indent}\t\t</aside>\n";
+					$output .= "{$indent}\\t\\t</aside>\\n";
 				}
-				$output .= "{$indent}\t</div>\n";
-				$output .= "{$indent}</div>\n";
+				$output .= "{$indent}\\t</div>\\n";
+				$output .= "{$indent}</div>\\n";
 				return;
 			}
 
-			$output .= "{$indent}</ul>\n";
+			$output .= "{$indent}</ul>\\n";
 		}
 
 		public function start_el( &$output, $data_object, $depth = 0, $args = null, $current_object_id = 0 ) {
 			$item   = $data_object;
 			$id     = absint( $item->ID );
-			$indent = ( $depth ) ? str_repeat( "\t", $depth ) : '';
+			$indent = ( $depth ) ? str_repeat( "\\t", $depth ) : '';
 
 			$classes = empty( $item->classes ) ? array() : (array) $item->classes;
 			$has_children = in_array( 'menu-item-has-children', $classes, true );
@@ -740,7 +740,7 @@ if ( ! class_exists( '${fn}_Mega_Menu_Walker' ) ) {
 				$this->in_mega_menu = false;
 				$this->mega_promo   = null;
 			}
-			$output .= "</li>\n";
+			$output .= "</li>\\n";
 		}
 	}
 }
@@ -799,19 +799,30 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 		$css = sprintf(
 			'
 @media (min-width: %1$dpx) and (hover: hover) and (pointer: fine) {
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega:hover > .pf-nav-item__bar::after,
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega.is-mega-hover > .pf-nav-item__bar::after,
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega.is-mega-open > .pf-nav-item__bar::after,
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-dropdown:hover > .pf-nav-item__bar::after,
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-dropdown.is-mega-hover > .pf-nav-item__bar::after,
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-dropdown.is-mega-open > .pf-nav-item__bar::after {
+		pointer-events: auto;
+	}
 	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega:hover > .pf-mega-panel,
-	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega:focus-within > .pf-mega-panel {
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega:focus-within > .pf-mega-panel,
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega.is-mega-hover > .pf-mega-panel {
 		opacity: 1;
 		visibility: visible;
 		pointer-events: auto;
 		transform: translate(-50%%, 0);
 	}
 	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega:hover > .pf-mega-panel--full,
-	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega:focus-within > .pf-mega-panel--full {
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega:focus-within > .pf-mega-panel--full,
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-mega.is-mega-hover > .pf-mega-panel--full {
 		transform: translate(0, 0);
 	}
 	body.pf-mega-trigger-hover-click .pf-nav-item--has-dropdown:hover > .pf-nav-dropdown,
-	body.pf-mega-trigger-hover-click .pf-nav-item--has-dropdown:focus-within > .pf-nav-dropdown {
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-dropdown:focus-within > .pf-nav-dropdown,
+	body.pf-mega-trigger-hover-click .pf-nav-item--has-dropdown.is-mega-hover > .pf-nav-dropdown {
 		opacity: 1;
 		visibility: visible;
 		pointer-events: auto;
@@ -827,11 +838,12 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
-		height: var(--wp-header-height-mobile, 64px);
+		height: auto;
 		min-height: var(--wp-header-height-mobile, 64px);
+		padding-block: 0.3rem;
 	}
 	.site-header.is-scrolled[data-scroll-behavior="shrink"] .site-header__inner {
-		height: var(--wp-header-shrink-height-mobile, 56px);
+		height: auto;
 		min-height: var(--wp-header-shrink-height-mobile, 56px);
 	}
 	.site-header__search-inline,
@@ -954,6 +966,11 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 		width: 100%%;
 		min-height: 52px;
 		gap: 0.5rem;
+	}
+	.pf-nav-item__bar::after,
+	.pf-mega-panel::before,
+	.pf-nav-dropdown::before {
+		display: none;
 	}
 	.primary-navigation > .pf-mobile-overlay-body > ul > li > a,
 	.pf-nav-item__link {
@@ -1159,9 +1176,7 @@ add_action( 'wp_enqueue_scripts', '${fn}_enqueue_mega_menu_responsive_css', 20 )
 export function generateWpMegaMenuCss(): string {
   return `
 /* === Native WordPress Multi-Column Mega Menu === */
-.site-header {
-  position: relative;
-}
+/* Note: .site-header preserves its configured position (sticky or relative) from core header CSS. */
 
 .primary-navigation > ul {
   position: static;
@@ -1176,9 +1191,21 @@ export function generateWpMegaMenuCss(): string {
 }
 
 .pf-nav-item__bar {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
+}
+
+.pf-nav-item__bar::after {
+  content: '';
+  position: absolute;
+  left: -14px;
+  right: -14px;
+  top: 100%;
+  height: 44px;
+  background: transparent;
+  pointer-events: none;
 }
 
 .pf-nav-item__link {
@@ -1209,7 +1236,9 @@ export function generateWpMegaMenuCss(): string {
 }
 
 .pf-nav-item--has-mega.is-mega-open .pf-mega-toggle,
-.pf-nav-item--has-dropdown.is-mega-open .pf-mega-toggle {
+.pf-nav-item--has-mega.is-mega-hover .pf-mega-toggle,
+.pf-nav-item--has-dropdown.is-mega-open .pf-mega-toggle,
+.pf-nav-item--has-dropdown.is-mega-hover .pf-mega-toggle {
   transform: rotate(180deg);
   opacity: 1;
 }
@@ -1231,6 +1260,16 @@ export function generateWpMegaMenuCss(): string {
   visibility: hidden;
   pointer-events: none;
   transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+
+.pf-mega-panel::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -28px;
+  height: 32px;
+  background: transparent;
 }
 
 .pf-mega-panel--full {
@@ -1256,14 +1295,16 @@ export function generateWpMegaMenuCss(): string {
   display: contents;
 }
 
-.pf-nav-item--has-mega.is-mega-open > .pf-mega-panel {
+.pf-nav-item--has-mega.is-mega-open > .pf-mega-panel,
+.pf-nav-item--has-mega.is-mega-hover > .pf-mega-panel {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
   transform: translate(-50%, 0);
 }
 
-.pf-nav-item--has-mega.is-mega-open > .pf-mega-panel--full {
+.pf-nav-item--has-mega.is-mega-open > .pf-mega-panel--full,
+.pf-nav-item--has-mega.is-mega-hover > .pf-mega-panel--full {
   transform: translate(0, 0);
 }
 
@@ -1545,7 +1586,18 @@ export function generateWpMegaMenuCss(): string {
   transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
 }
 
-.pf-nav-item--has-dropdown.is-mega-open > .pf-nav-dropdown {
+.pf-nav-dropdown::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  top: -24px;
+  height: 28px;
+  background: transparent;
+}
+
+.pf-nav-item--has-dropdown.is-mega-open > .pf-nav-dropdown,
+.pf-nav-item--has-dropdown.is-mega-hover > .pf-nav-dropdown {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -1562,12 +1614,60 @@ export function generateWpMegaMenuJs(): string {
   // Accessible Multi-Column Mega Menu & Submenu Controller
   var megaParents = document.querySelectorAll('.pf-nav-item--has-mega, .pf-nav-item--has-dropdown');
   if (megaParents.length > 0) {
+    var MEGA_HOVER_CLOSE_DELAY_MS = 260;
+    var megaHoverTimers = new Map();
+    var megaHoverPointerQuery = window.matchMedia
+      ? window.matchMedia('(hover: hover) and (pointer: fine)')
+      : null;
+
+    var getMegaMobileBreakpoint = function () {
+      var navEl = document.querySelector('.primary-navigation[data-mobile-breakpoint]');
+      if (!navEl) {
+        return 1024;
+      }
+      var parsed = parseInt(navEl.getAttribute('data-mobile-breakpoint') || '1024', 10);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 1024;
+    };
+
+    var clearMegaTimer = function (item) {
+      var existing = megaHoverTimers.get(item);
+      if (existing) {
+        window.clearTimeout(existing);
+        megaHoverTimers.delete(item);
+      }
+    };
+
+    var clearAllMegaTimers = function () {
+      megaHoverTimers.forEach(function (timerId) {
+        window.clearTimeout(timerId);
+      });
+      megaHoverTimers.clear();
+    };
+
+    var canUseMegaHover = function () {
+      if (!document.body.classList.contains('pf-mega-trigger-hover-click')) {
+        return false;
+      }
+      if (document.body.classList.contains('pf-mobile-menu-open')) {
+        return false;
+      }
+      if (window.innerWidth < getMegaMobileBreakpoint()) {
+        return false;
+      }
+      if (megaHoverPointerQuery && !megaHoverPointerQuery.matches) {
+        return false;
+      }
+      return true;
+    };
+
     var closeAllMega = function (exceptEl) {
+      clearAllMegaTimers();
       megaParents.forEach(function (item) {
         if (exceptEl && item === exceptEl) {
           return;
         }
         item.classList.remove('is-mega-open');
+        item.classList.remove('is-mega-hover');
         var btn = item.querySelector(':scope > .pf-nav-item__bar > .pf-mega-toggle');
         if (btn) {
           btn.setAttribute('aria-expanded', 'false');
@@ -1577,15 +1677,45 @@ export function generateWpMegaMenuJs(): string {
 
     megaParents.forEach(function (item) {
       var toggleBtn = item.querySelector(':scope > .pf-nav-item__bar > .pf-mega-toggle');
+      item.addEventListener('mouseenter', function () {
+        if (!canUseMegaHover()) {
+          return;
+        }
+        clearMegaTimer(item);
+        closeAllMega(item);
+        item.classList.add('is-mega-hover');
+        if (toggleBtn) {
+          toggleBtn.setAttribute('aria-expanded', 'true');
+        }
+      });
+      item.addEventListener('mouseleave', function () {
+        clearMegaTimer(item);
+        if (!canUseMegaHover()) {
+          return;
+        }
+        var timerId = window.setTimeout(function () {
+          megaHoverTimers.delete(item);
+          item.classList.remove('is-mega-hover');
+          if (toggleBtn && !item.classList.contains('is-mega-open')) {
+            toggleBtn.setAttribute('aria-expanded', 'false');
+          }
+        }, MEGA_HOVER_CLOSE_DELAY_MS);
+        megaHoverTimers.set(item, timerId);
+      });
+
       if (!toggleBtn) {
         return;
       }
       var toggleAccordion = function (event) {
         event.preventDefault();
         event.stopPropagation();
+        clearMegaTimer(item);
         var isOpen = item.classList.contains('is-mega-open');
         closeAllMega(item);
         item.classList.toggle('is-mega-open', !isOpen);
+        if (isOpen) {
+          item.classList.remove('is-mega-hover');
+        }
         toggleBtn.setAttribute('aria-expanded', String(!isOpen));
       };
       toggleBtn.addEventListener('click', toggleAccordion);
@@ -1596,6 +1726,15 @@ export function generateWpMegaMenuJs(): string {
         if (rawHref === '' || rawHref === '#') {
           parentLink.addEventListener('click', toggleAccordion);
         }
+      }
+    });
+
+    window.addEventListener('resize', function () {
+      if (window.innerWidth < getMegaMobileBreakpoint()) {
+        clearAllMegaTimers();
+        megaParents.forEach(function (item) {
+          item.classList.remove('is-mega-hover');
+        });
       }
     });
 

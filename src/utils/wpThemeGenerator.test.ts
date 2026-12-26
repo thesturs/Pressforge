@@ -35,6 +35,13 @@ import {
   inspectUploadedPluginZip,
 } from './pluginInstaller';
 import {
+  buildBlueprintWithDriveUpdater,
+  buildDriveReleaseManifestJson,
+  bumpSemver,
+  getCanonicalDriveFolderUrl,
+} from './googleDrive';
+import { buildSampleThemeUpdateManifestJson } from './wpThemeUpdaterGenerator';
+import {
   BODY_FONT_OPTIONS,
   DISPLAY_FONT_OPTIONS,
   TYPOGRAPHY_PAIRINGS,
@@ -857,6 +864,7 @@ test('wizardPresets site archetypes keep WooCommerce and LearnDash standard and 
   assert.equal(switchedPreserving.themeName, 'My Custom Brand');
   assert.equal(switchedPreserving.hero.headline, 'Keep This Exact Headline');
   assert.equal(switchedPreserving.layoutStyle, 'asymmetric-split');
+  assert.equal(academyBp.plugins.slideStudioPro.enabled, true);
   assert.equal(switchedPreserving.plugins.slideStudioPro.enabled, true);
 
   const navWithBoth = syncNavItemsForModules(['Home', 'About', 'Contact'], true, true);
@@ -2142,13 +2150,20 @@ test('Plugin Installer URL normalization validates HTTPS, normalizes GitHub repo
 });
 
 test('One-Click Plugin Installer emits secure inc/plugin-installer.php (embedded in Theme Setup), bundles local ZIPs, and omits when disabled', async () => {
-  // Default blueprint pre-populates SlideStudio Pro and FormaForge (WP BulkCraft removed)
+  // Default blueprint pre-populates SlideStudio Pro, FormaForge, and Blockcraft Pro (WP BulkCraft removed)
   const defaultInstaller = resolvePluginInstallerConfig(DEFAULT_THEME_BLUEPRINT.plugins);
   assert.equal(defaultInstaller.enabled, true);
   assert.deepEqual(
     defaultInstaller.plugins.map((p) => p.slug),
-    ['slidestudio-pro', 'formaforge'],
+    ['slidestudio-pro', 'formaforge', 'blockcraft-pro'],
   );
+  const defaultBlockcraft = defaultInstaller.plugins[2];
+  assert.equal(defaultBlockcraft.name, 'Blockcraft Pro');
+  assert.equal(defaultBlockcraft.pluginFile, 'blockcraft-pro/blockcraft-pro.php');
+  assert.equal(defaultBlockcraft.sourceUrl, '');
+  assert.equal(defaultBlockcraft.required, false);
+  assert.equal(defaultBlockcraft.enabled, true);
+  assert.equal(defaultBlockcraft.isCoreSuite, true);
 
   // Create a genuine in-memory WordPress plugin ZIP for FormaForge
   const pluginZip = new JSZip();
@@ -2225,6 +2240,53 @@ test('One-Click Plugin Installer emits secure inc/plugin-installer.php (embedded
   assert.ok(installerPhp.includes('inc/plugins/formaforge.zip'));
   assert.ok(installerPhp.includes('https://github.com/acme-wp/my-custom-analytics/archive/refs/heads/main.zip'));
   assert.ok(installerPhp.includes('My Custom Analytics'));
+  assert.ok(installerPhp.includes('Blockcraft Pro'));
+  assert.ok(installerPhp.includes('blockcraft-pro/blockcraft-pro.php'));
+
+  // Legacy saved blueprint missing Blockcraft Pro gets it safely appended without overwriting existing URLs
+  const legacyResolved = resolvePluginInstallerConfig({
+    ...DEFAULT_THEME_BLUEPRINT.plugins,
+    installer: {
+      enabled: true,
+      plugins: [
+        {
+          ...defaultInstaller.plugins[0],
+          sourceUrl: 'https://github.com/acme-wp/slidestudio-pro',
+        },
+        defaultInstaller.plugins[1],
+      ],
+    },
+  });
+  assert.deepEqual(
+    legacyResolved.plugins.map((p) => p.slug),
+    ['slidestudio-pro', 'formaforge', 'blockcraft-pro'],
+  );
+  assert.equal(legacyResolved.plugins[0].sourceUrl, 'https://github.com/acme-wp/slidestudio-pro');
+  assert.equal(legacyResolved.plugins[2].sourceUrl, '');
+  assert.equal(legacyResolved.plugins[2].required, false);
+
+  // Saved blueprint with customized Blockcraft Pro preserves user settings without duplication
+  const customizedResolved = resolvePluginInstallerConfig({
+    ...DEFAULT_THEME_BLUEPRINT.plugins,
+    installer: {
+      enabled: true,
+      plugins: [
+        {
+          ...defaultBlockcraft,
+          sourceUrl: 'https://github.com/acme-wp/blockcraft-pro',
+          required: true,
+          enabled: false,
+        },
+      ],
+    },
+  });
+  assert.equal(
+    customizedResolved.plugins.filter((p) => p.slug === 'blockcraft-pro').length,
+    1,
+  );
+  assert.equal(customizedResolved.plugins[0].sourceUrl, 'https://github.com/acme-wp/blockcraft-pro');
+  assert.equal(customizedResolved.plugins[0].required, true);
+  assert.equal(customizedResolved.plugins[0].enabled, false);
 
   // Exported theme ZIP packages the bundled plugin ZIP at <theme-slug>/inc/plugins/formaforge.zip
   const themeZipResult = await createWordPressThemeZip(customBp, {
@@ -2939,13 +3001,253 @@ test('v1.9.10 Native WordPress Theme Self-Updater exports inc/theme-updater.php,
   );
 });
 
+test('Google Drive publish helpers bump versions, preserve GitHub in dual mode, and align -v ZIP manifest filenames', () => {
+  // bumpSemver
+  assert.equal(bumpSemver('1.0.0', 'patch'), '1.0.1');
+  assert.equal(bumpSemver('1.0.0', 'minor'), '1.1.0');
+  assert.equal(bumpSemver('1.2', 'patch'), '1.2.1');
+  assert.equal(bumpSemver('2.3.9', 'minor'), '2.4.0');
 
+  const folderId = '1ZyXwVuTsRqPoNmLkJiHgFeDcBa';
+  const expectedUrl = getCanonicalDriveFolderUrl(folderId);
+  assert.equal(expectedUrl, `https://drive.google.com/drive/folders/${folderId}`);
 
+  // Standalone Google Drive mode when no GitHub repo is configured
+  const baseNoGitHub = normalizeBlueprint(
+    {
+      ...DEFAULT_THEME_BLUEPRINT,
+      slug: 'studio-nord',
+      version: '1.0.0',
+      themeUpdater: {
+        enabled: false,
+        sourceMode: 'github',
+        githubRepoUrl: '',
+        githubBranch: 'main',
+        googleDriveFolderUrl: '',
+        manifestUrl: '',
+        primarySource: 'github',
+      },
+    },
+    DEFAULT_THEME_BLUEPRINT,
+  );
+  const driveOnly = buildBlueprintWithDriveUpdater(baseNoGitHub, folderId, '1.0.1');
+  assert.equal(driveOnly.version, '1.0.1');
+  assert.equal(driveOnly.themeUpdater?.enabled, true);
+  assert.equal(driveOnly.themeUpdater?.sourceMode, 'google-drive');
+  assert.equal(driveOnly.themeUpdater?.primarySource, 'google-drive');
+  assert.equal(driveOnly.themeUpdater?.googleDriveFolderUrl, expectedUrl);
 
+  // Upgrades to dual github-and-drive mode while preserving existing GitHub repo & primary source
+  const baseWithGitHub = normalizeBlueprint(
+    {
+      ...DEFAULT_THEME_BLUEPRINT,
+      slug: 'studio-nord',
+      version: '1.2.0',
+      themeUpdater: {
+        enabled: true,
+        sourceMode: 'github',
+        githubRepoUrl: 'https://github.com/studio-nord/theme',
+        githubBranch: 'main',
+        googleDriveFolderUrl: '',
+        manifestUrl: '',
+        primarySource: 'github',
+      },
+    },
+    DEFAULT_THEME_BLUEPRINT,
+  );
+  const dualMode = buildBlueprintWithDriveUpdater(baseWithGitHub, folderId, '1.3.0');
+  assert.equal(dualMode.version, '1.3.0');
+  assert.equal(dualMode.themeUpdater?.enabled, true);
+  assert.equal(dualMode.themeUpdater?.sourceMode, 'github-and-drive');
+  assert.equal(dualMode.themeUpdater?.primarySource, 'github');
+  assert.equal(dualMode.themeUpdater?.githubRepoUrl, 'https://github.com/studio-nord/theme');
+  assert.equal(dualMode.themeUpdater?.googleDriveFolderUrl, expectedUrl);
 
+  // Published manifest matches zipExporter.ts (${slug}-v${version}.zip)
+  const zipFilename = `${dualMode.slug}-v${dualMode.version}.zip`;
+  const manifest = JSON.parse(buildDriveReleaseManifestJson(dualMode, zipFilename, folderId));
+  assert.equal(manifest.theme, 'studio-nord');
+  assert.equal(manifest.version, '1.3.0');
+  assert.equal(manifest.package, 'studio-nord-v1.3.0.zip');
+  assert.equal(manifest.url, expectedUrl);
 
+  // Sample manifest bundled inside exported ZIP also matches -v${version}.zip
+  const sampleManifest = JSON.parse(buildSampleThemeUpdateManifestJson(dualMode));
+  assert.equal(sampleManifest.package, 'studio-nord-v1.3.0.zip');
 
+  // Invalid folder IDs are rejected cleanly
+  assert.throws(() => getCanonicalDriveFolderUrl('bad id!'));
+});
 
+test('v1.10.1 Mega Menu hover stability adds invisible bridges, 260ms close delay, and mobile safeguards in preview and WP export', () => {
+  const previewHtml = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, {
+    page: 'home',
+    interactiveBridgeToken: 'abcdef1234567890abcdef12',
+  });
 
+  // Live Preview CSS bridges + .is-mega-hover state
+  assert.ok(previewHtml.includes('.pf-nav-trigger-wrap::after'));
+  assert.ok(previewHtml.includes('.pf-mega-panel::before'));
+  assert.ok(previewHtml.includes('.pf-dropdown-panel::before'));
+  assert.ok(previewHtml.includes('.pf-nav-item--has-mega.is-mega-hover .pf-mega-panel'));
+  assert.ok(previewHtml.includes('.pf-nav-item--has-dropdown.is-mega-hover .pf-dropdown-panel'));
+  // Live Preview JS hover-intent timer & guards
+  assert.ok(previewHtml.includes('var MEGA_HOVER_CLOSE_DELAY_MS = 260;'));
+  assert.ok(previewHtml.includes('function bindMegaHoverIntent()'));
+  assert.ok(previewHtml.includes('function canUseMegaHover(item)'));
+  assert.ok(previewHtml.includes("item.addEventListener('mouseenter'"));
+  assert.ok(previewHtml.includes("item.addEventListener('mouseleave'"));
+  // Disabled inside mobile overlay
+  assert.match(
+    previewHtml,
+    /\.pf-nav-trigger-wrap::after,\s*\.pf-mega-panel::before,\s*\.pf-dropdown-panel::before\s*\{\s*display:\s*none;\s*\}/,
+  );
 
+  // WordPress exported theme CSS & JS parity
+  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
+  const byPath = new Map(files.map((f) => [f.path, f.content]));
+  const megaPhp = byPath.get('inc/mega-menu.php')!;
+  const styleCss = byPath.get('style.css')!;
+  const themeJs = byPath.get('assets/js/theme.js')!;
 
+  assert.ok(styleCss.includes('.pf-nav-item__bar::after'));
+  assert.ok(styleCss.includes('.pf-mega-panel::before'));
+  assert.ok(styleCss.includes('.pf-nav-dropdown::before'));
+  assert.ok(styleCss.includes('.pf-nav-item--has-mega.is-mega-hover > .pf-mega-panel'));
+  assert.ok(styleCss.includes('.pf-nav-item--has-dropdown.is-mega-hover > .pf-nav-dropdown'));
+  assert.ok(megaPhp.includes('.pf-nav-item--has-mega.is-mega-hover > .pf-nav-item__bar::after'));
+  assert.match(
+    megaPhp,
+    /\.pf-nav-item__bar::after,\s*\.pf-mega-panel::before,\s*\.pf-nav-dropdown::before\s*\{\s*display:\s*none;\s*\}/,
+  );
+  assert.ok(themeJs.includes('var MEGA_HOVER_CLOSE_DELAY_MS = 260;'));
+  assert.ok(themeJs.includes('var megaHoverTimers = new Map();'));
+  assert.ok(themeJs.includes("item.addEventListener('mouseenter'"));
+  assert.ok(themeJs.includes("item.addEventListener('mouseleave'"));
+  assert.ok(themeJs.includes("document.body.classList.contains('pf-mega-trigger-hover-click')"));
+});
+
+test('v1.10.4 inc/mega-menu.php Walker properly escapes PHP double-quoted strings, tabs, and newlines', () => {
+  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
+  const megaPhp = files.find((f) => f.path === 'inc/mega-menu.php')!.content;
+
+  assert.ok(
+    megaPhp.includes(
+      `$output .= "\\n{$indent}<div class=\\"pf-mega-panel pf-mega-panel--" . esc_attr( $width ) . "\\" data-mega-cols=\\"" . esc_attr( $cols ) . "\\">\\n";`,
+    ),
+    'start_lvl must emit escaped double quotes and literal \\n escapes',
+  );
+  assert.ok(megaPhp.includes('$indent = str_repeat( "\\t", $depth );'));
+  assert.ok(megaPhp.includes('$output .= "</li>\\n";'));
+  assert.equal(megaPhp.includes('<div class="pf-mega-panel pf-mega-panel--" . esc_attr'), false);
+  assert.equal(megaPhp.includes('str_repeat( "\t"'), false);
+
+  // Guard all generated PHP files against broken unescaped double-quote template interpolations
+  for (const file of files) {
+    if (!file.path.endsWith('.php')) continue;
+    const lines = file.content.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      assert.equal(
+        /(?:echo|return|\.=|\s=)\s*"[^"]*="[a-zA-Z0-9_{]/.test(line),
+        false,
+        `Potential unescaped PHP double quote in ${file.path}:${i + 1}: ${line.trim()}`,
+      );
+      assert.equal(
+        /\$[a-z_]+\s*\.=\s*"$/.test(line),
+        false,
+        `Potential raw newline inside PHP double-quoted string in ${file.path}:${i + 1}: ${line.trim()}`,
+      );
+      assert.notEqual(
+        line.trim(),
+        '";',
+        `Orphan closing double quote in ${file.path}:${i + 1}`,
+      );
+    }
+  }
+});
+
+test('v1.10.5 fixes header wrapping/overflow, sticky override, hero collapse, dark-mode styles.php parity, hero fallback scrim, and footer tag balance across all archetypes', () => {
+  for (const archetype of WIZARD_SITE_ARCHETYPES) {
+    const bp = applyWizardSiteArchetype(DEFAULT_THEME_BLUEPRINT, archetype.id);
+    const files = generateWordPressThemeFiles(bp);
+    const byPath = new Map(files.map((f) => [f.path, f.content]));
+
+    const styleCss = byPath.get('style.css')!;
+    const stylesPhp = byPath.get('inc/components/styles.php')!;
+    const footerPhp = byPath.get('footer.php')!;
+    const frontPagePhp = byPath.get('front-page.php')!;
+    const heroSlidePhp = byPath.get('template-parts/hero-slidestudio.php')!;
+    const megaPhp = byPath.get('inc/mega-menu.php')!;
+
+    // 1. Header uses auto/1fr/auto grid, nowrap zones & buttons, and min-height instead of rigid height
+    assert.ok(styleCss.includes('grid-template-columns: auto minmax(0, 1fr) auto;'));
+    assert.match(styleCss, /\.site-header__inner\s*\{[^}]*height:\s*auto;[^}]*min-height:\s*var\(--wp-header-height\);/s);
+    assert.match(styleCss, /\.site-header__zone\s*\{[^}]*flex-wrap:\s*nowrap;/s);
+    assert.match(styleCss, /\.site-header__icon-btn\s*\{[^}]*white-space:\s*nowrap;/s);
+    assert.match(megaPhp, /\.site-header__inner--zones3\s*\{[^}]*height:\s*auto;/s);
+
+    // 2. Mega Menu CSS no longer clobbers sticky header position
+    assert.equal(
+      styleCss.includes('/* === Native WordPress Multi-Column Mega Menu === */\n.site-header {\n  position: relative;\n}'),
+      false,
+      `${archetype.id}: Mega Menu CSS must not reset .site-header to position: relative`,
+    );
+
+    // 3. Hero split grid collapses cleanly at 1024px for Customizer & narrow desktop widths
+    assert.match(
+      styleCss,
+      /@media\s*\(max-width:\s*1024px\)\s*\{\s*\.pf-hero-grid\s*\{\s*grid-template-columns:\s*1fr;\s*\}\s*\}/,
+    );
+
+    // 4. inc/components/styles.php maintains full --wp-* dark-mode parity and prefers-color-scheme: dark
+    assert.ok(stylesPhp.includes(":root[data-theme=\"dark\"]"), `${archetype.id}: styles.php dark selector`);
+    assert.ok(stylesPhp.includes('@media (prefers-color-scheme: dark)'), `${archetype.id}: styles.php OS dark media query`);
+    assert.ok(stylesPhp.includes("'--wp-ink'"), `${archetype.id}: styles.php dark --wp-ink override`);
+    assert.ok(stylesPhp.includes("'--wp-bg'"), `${archetype.id}: styles.php dark --wp-bg override`);
+    assert.ok(stylesPhp.includes("'--wp-border'"), `${archetype.id}: styles.php dark --wp-border override`);
+
+    // 5. Fallback hero gradients never use var(--wp-ink) (which flips bright white in dark mode)
+    assert.equal(
+      heroSlidePhp.includes('linear-gradient(135deg, var(--wp-primary), var(--wp-ink))'),
+      false,
+      `${archetype.id}: hero-slidestudio.php must not gradient to --wp-ink`,
+    );
+    assert.equal(
+      frontPagePhp.includes('linear-gradient(135deg, var(--wp-primary), var(--wp-ink))'),
+      false,
+      `${archetype.id}: front-page.php must not gradient to --wp-ink`,
+    );
+    assert.ok(heroSlidePhp.includes('#0f172a 100%'));
+    assert.ok(frontPagePhp.includes('#0f172a 100%'));
+
+    // 6. footer.php has balanced <div> tags and closes bottom-row conditional BEFORE </footer>
+    const divOpens = (footerPhp.match(/<div\b/g) || []).length;
+    const divCloses = (footerPhp.match(/<\/div>/g) || []).length;
+    assert.equal(divOpens, divCloses, `${archetype.id}: footer.php div balance ${divOpens}/${divCloses}`);
+    assert.ok(
+      footerPhp.indexOf('<?php endif; ?>\n</footer>') !== -1,
+      `${archetype.id}: footer.php bottom-row endif must appear before </footer>`,
+    );
+  }
+
+  // Dark mode strategy variants in inc/components/styles.php
+  const defaultDarkBp = {
+    ...DEFAULT_THEME_BLUEPRINT,
+    darkMode: { ...DEFAULT_THEME_BLUEPRINT.darkMode, strategy: 'default-dark' as const },
+  };
+  const ddStyles = generateWordPressThemeFiles(defaultDarkBp).find(
+    (f) => f.path === 'inc/components/styles.php',
+  )!.content;
+  assert.ok(ddStyles.includes(':root:not([data-theme="light"]), :root[data-theme="dark"]'));
+
+  const lightOnlyBp = {
+    ...DEFAULT_THEME_BLUEPRINT,
+    darkMode: { ...DEFAULT_THEME_BLUEPRINT.darkMode, strategy: 'off' as const },
+  };
+  const loStyles = generateWordPressThemeFiles(lightOnlyBp).find(
+    (f) => f.path === 'inc/components/styles.php',
+  )!.content;
+  assert.equal(loStyles.includes('prefers-color-scheme: dark'), false);
+  assert.equal(loStyles.includes('[data-theme="dark"]'), false);
+});

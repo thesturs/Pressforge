@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.9.8';
+export const APP_VERSION = '1.10.5';
 
 export type BuilderMode = 'wizard' | 'upgrade' | 'advanced-ai';
 
@@ -198,9 +198,9 @@ export interface MegaMenuConfig {
   items: MegaMenuItem[];
 }
 
-export type WorkspaceTab = 'preview' | 'css' | 'files' | 'plugins' | 'guide';
+export type WorkspaceTab = 'preview' | 'css' | 'files' | 'themes' | 'plugins' | 'guide';
 
-export type MobileNavView = 'generator' | 'preview' | 'files' | 'plugins' | 'guide';
+export type MobileNavView = 'generator' | 'themes' | 'preview' | 'files' | 'plugins' | 'guide';
 
 export type ImageInfluenceMode = 'full-direction' | 'palette-mood' | 'layout-match';
 
@@ -344,14 +344,34 @@ export type ThemeUpdaterSourceMode =
 
 export type ThemeUpdaterPrimarySource = 'github' | 'google-drive';
 
+export type ThemeReleaseTarget = 'google-drive' | 'github' | 'github-and-drive' | 'zip';
+
+export interface ThemeReleaseRecord {
+  version: string;
+  target: ThemeReleaseTarget;
+  zipFilename: string;
+  publishedAt: string;
+  folderName?: string;
+  folderUrl?: string;
+  githubRepoUrl?: string;
+  note?: string;
+}
+
 export interface ThemeUpdaterConfig {
   enabled: boolean;
   sourceMode: ThemeUpdaterSourceMode;
   githubRepoUrl: string;
   githubBranch: string;
   googleDriveFolderUrl: string;
+  googleDriveFolderName?: string;
   manifestUrl: string;
   primarySource: ThemeUpdaterPrimarySource;
+  lastPublishedAt?: string;
+  lastPublishedVersion?: string;
+  lastPublishedTarget?: ThemeReleaseTarget;
+  lastReleaseZipName?: string;
+  releaseNotes?: string;
+  releaseHistory?: ThemeReleaseRecord[];
 }
 
 export interface PluginInstallerConfig {

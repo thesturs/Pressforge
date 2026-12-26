@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -30,6 +31,7 @@ import {
 import {
   auth,
   db,
+  googleDriveProvider,
   googleProvider,
   handleFirestoreError,
   OperationType,
@@ -45,10 +47,16 @@ interface CloudAuthContextValue {
   authReady: boolean;
   isSigningIn: boolean;
   authError: string | null;
+  driveAccessToken: string | null;
+  driveUserEmail: string | null;
+  isConnectingDrive: boolean;
+  driveAuthError: string | null;
   cloudThemes: WordPressThemeBlueprint[];
   cloudDefaultStack: StudioDefaultStack | null;
   cloudSyncStatus: CloudSyncStatus;
   signInWithGoogle: () => Promise<void>;
+  connectGoogleDrive: () => Promise<string | null>;
+  clearDriveToken: () => void;
   signOutUser: () => Promise<void>;
   saveThemeToCloud: (theme: WordPressThemeBlueprint) => Promise<void>;
   deleteThemeFromCloud: (themeId: string) => Promise<void>;
@@ -146,6 +154,11 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  // Google Drive OAuth access token is strictly cached in memory (never localStorage/sessionStorage).
+  const [driveAccessToken, setDriveAccessToken] = useState<string | null>(null);
+  const [driveUserEmail, setDriveUserEmail] = useState<string | null>(null);
+  const [isConnectingDrive, setIsConnectingDrive] = useState<boolean>(false);
+  const [driveAuthError, setDriveAuthError] = useState<string | null>(null);
   const [cloudThemes, setCloudThemes] = useState<WordPressThemeBlueprint[]>([]);
   const [cloudDefaultStack, setCloudDefaultStack] = useState<StudioDefaultStack | null>(null);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>('idle');
@@ -207,6 +220,9 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
       setAuthReady(true);
       if (!nextUser) {
         profileReadyRef.current = null;
+        setDriveAccessToken(null);
+        setDriveUserEmail(null);
+        setDriveAuthError(null);
         setCloudThemes([]);
         setCloudDefaultStack(null);
         setCloudSyncStatus('idle');
@@ -225,7 +241,7 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
     const themesQuery = query(
       collection(db, 'users', uid, 'themes'),
       where('ownerId', '==', uid),
-      limit(20),
+      limit(50),
     );
 
     setCloudSyncStatus('syncing');
@@ -322,8 +338,49 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const clearDriveToken = useCallback(() => {
+    setDriveAccessToken(null);
+    setDriveUserEmail(null);
+    setDriveAuthError(null);
+  }, []);
+
+  const connectGoogleDrive = useCallback(async (): Promise<string | null> => {
+    setDriveAuthError(null);
+    setIsConnectingDrive(true);
+    try {
+      const result = await signInWithPopup(auth, googleDriveProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const accessToken = credential?.accessToken ?? null;
+      if (!accessToken) {
+        setDriveAuthError('Google did not return a Drive access token. Please try again and allow Drive access.');
+        return null;
+      }
+      setDriveAccessToken(accessToken);
+      setDriveUserEmail(result.user?.email ?? null);
+      if (result.user && !result.user.emailVerified) {
+        setAuthError('Please use a verified Google email account to enable cloud sync.');
+      }
+      return accessToken;
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setDriveAuthError('Google sign-in was cancelled. Click Sign in with Google when ready.');
+      } else if (code === 'auth/popup-blocked') {
+        setDriveAuthError('Sign-in popup was blocked by your browser. Allow popups and try again.');
+      } else {
+        setDriveAuthError('Could not connect Google Drive right now. Please try again.');
+      }
+      return null;
+    } finally {
+      setIsConnectingDrive(false);
+    }
+  }, []);
+
   const signOutUser = useCallback(async () => {
     setAuthError(null);
+    setDriveAccessToken(null);
+    setDriveUserEmail(null);
+    setDriveAuthError(null);
     try {
       await firebaseSignOut(auth);
     } catch {
@@ -422,7 +479,7 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
       const existingCloudIds = new Set(cloudThemes.map((t) => sanitizeDocId(t.id)));
       const toImport = themes
         .filter((t) => !existingCloudIds.has(sanitizeDocId(t.id)))
-        .slice(0, 8);
+        .slice(0, 30);
 
       if (toImport.length === 0) {
         setCloudSyncStatus('synced');
@@ -554,10 +611,16 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
         authReady,
         isSigningIn,
         authError,
+        driveAccessToken,
+        driveUserEmail,
+        isConnectingDrive,
+        driveAuthError,
         cloudThemes,
         cloudDefaultStack,
         cloudSyncStatus,
         signInWithGoogle,
+        connectGoogleDrive,
+        clearDriveToken,
         signOutUser,
         saveThemeToCloud,
         deleteThemeFromCloud,
