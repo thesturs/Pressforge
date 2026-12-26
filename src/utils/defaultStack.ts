@@ -5,6 +5,7 @@ import {
   resolveKadenceConfig,
   resolvePluginInstallerConfig,
   resolveRecentPostsConfig,
+  resolveThemeUpdaterConfig,
   sanitizeStudioDefaultStack,
 } from './sanitizers';
 import { resolveEffectiveMegaMenu } from './megaMenu';
@@ -34,6 +35,7 @@ export function extractDefaultStackFromBlueprint(
           sourceType: entry.sourceType === 'bundled' ? 'url' : entry.sourceType,
           bundledFileName: undefined,
         })),
+        themeUpdater: resolveThemeUpdaterConfig(bp.themeUpdater),
       },
       slideStudioPro: { ...bp.plugins.slideStudioPro },
       formaForge: { ...bp.plugins.formaForge },
@@ -114,6 +116,9 @@ export function applyDefaultStackToBlueprint(
         plugins: clean.pluginsInstaller.plugins.map((entry) => ({ ...entry })),
       },
     },
+    themeUpdater: clean.pluginsInstaller.themeUpdater
+      ? { ...clean.pluginsInstaller.themeUpdater }
+      : resolveThemeUpdaterConfig(bp.themeUpdater),
     ecosystem: {
       ...bp.ecosystem,
       kadence: {

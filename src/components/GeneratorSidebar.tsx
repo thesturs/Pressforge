@@ -35,6 +35,7 @@ import type { MegaMenuConfig } from '../types/theme';
 import { HeaderHeightScrollControls } from './HeaderHeightScrollControls';
 import { KadenceArchitectureControls } from './KadenceArchitectureControls';
 import { PluginInstallerControls } from './PluginInstallerControls';
+import { ThemeUpdaterControls } from './ThemeUpdaterControls';
 import { DefaultStackBar } from './DefaultStackBar';
 import { updateChromeWithWidgetSync } from '../utils/chromeWidgets';
 import {
@@ -1773,6 +1774,12 @@ export function GeneratorSidebar({
             bundledPluginAssets={bundledPluginAssets}
             onAttachPluginZip={onAttachPluginZip}
             onRemovePluginZip={onRemovePluginZip}
+            idPrefix="sidebar"
+          />
+
+          <ThemeUpdaterControls
+            blueprint={blueprint}
+            onUpdateBlueprint={onUpdateBlueprint}
             idPrefix="sidebar"
           />
 

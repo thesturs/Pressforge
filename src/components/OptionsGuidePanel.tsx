@@ -16,7 +16,8 @@ import {
   resolveRecentPostsConfig,
   resolveSeoConfig,
 } from '../utils/sanitizers';
-import { resolveEffectiveMegaMenu } from '../utils/megaMenu';
+import { resolveEffectiveMegaMenu, resolveMegaMenuMobileSettings } from '../utils/megaMenu';
+import { getThemeUpdaterResolvedDetails } from '../utils/wpThemeUpdaterGenerator';
 
 interface OptionsGuidePanelProps {
   blueprint: WordPressThemeBlueprint;
@@ -83,6 +84,7 @@ export function OptionsGuidePanel({
     const logoCfg = resolveBrandLogoConfig(blueprint.chrome);
     const brandMonogram = deriveBrandMonogram(blueprint.themeName);
     const megaCfg = resolveEffectiveMegaMenu(blueprint);
+    const megaMobile = resolveMegaMenuMobileSettings(megaCfg);
     const megaTopCount = megaCfg.items.filter((item) => item.parentId === null).length;
     const megaEnabledParents = megaCfg.items.filter(
       (item) => item.parentId === null && item.isMegaMenu,
@@ -98,6 +100,7 @@ export function OptionsGuidePanel({
     const activeInstallerPlugins = installer.enabled
       ? installer.plugins.filter((p) => p.enabled)
       : [];
+    const updaterDetails = getThemeUpdaterResolvedDetails(blueprint);
 
     return [
       {
@@ -239,14 +242,14 @@ export function OptionsGuidePanel({
           },
           {
             id: 'wordpress-mega-menu-builder',
-            name: 'WordPress-Style Visual Mega Menu Builder & Embedded Widgets',
+            name: 'WordPress-Style Visual Mega Menu & Responsive Mobile Overlay',
             currentValue: megaCfg.enabled
-              ? `Enabled (${megaCfg.triggerMode}) · ${megaTopCount} top-level · ${megaEnabledParents} mega panels`
-              : 'Disabled (Standard nav links)',
+              ? `Enabled (${megaCfg.triggerMode}) · ${megaTopCount} top-level · ${megaEnabledParents} mega panels · Mobile < ${megaMobile.mobileBreakpointPx}px`
+              : `Disabled (Standard nav links · Mobile < ${megaMobile.mobileBreakpointPx}px)`,
             whatItControls:
-              'Automatically enabled and pre-populated with your current site pages (Home, Blog, Shop, Courses, Contact Us). Organize navigation in a familiar WordPress Appearance -> Menus nested tree (drag & drop or indent/outdent from Top-Level -> Columns -> Links) with 2–4 column panels, curated SVG icons, badges, descriptions, featured image cards, optional promo cards, live embedded widgets (Search, Newsletter, Recent Posts, Promo, CTA, Contact Info), and a Pin Preview toggle.',
+              'Automatically enabled and pre-populated with your current site pages (Home, Blog, Shop, Courses, Contact Us). Organize navigation in a familiar WordPress Appearance -> Menus nested tree (drag & drop or indent/outdent from Top-Level -> Columns -> Links) with 2–4 column panels, curated SVG icons, badges, descriptions, featured image cards, optional promo cards, live embedded widgets, and an automatic full-screen mobile overlay with accordions below your chosen breakpoint (600–1280px, 1024px default), plus global and per-item mobile visibility controls.',
             wordPressImpact:
-              'Exports inc/mega-menu.php with native Appearance -> Menus custom fields (wp_nav_menu_item_custom_fields + nonce-verified meta saves), 4 registered Mega Menu Widget Areas (mega-menu-1..4), an accessible Walker_Nav_Menu renderer, Customizer Theme Options -> Mega Menu controls, and automatic starter-setup menu & widget seeding from current published pages.',
+              'Exports inc/mega-menu.php with native Appearance -> Menus custom fields (including per-item Hide on Mobile via _pf_mega_hide_mobile), 4 registered Mega Menu Widget Areas (mega-menu-1..4), an accessible Walker_Nav_Menu renderer, dynamic Customizer breakpoint & mobile widget/promo visibility controls under Appearance -> Customize -> Theme Options -> Mega Menu, and automatic starter-setup menu & widget seeding.',
             action: { label: 'Inspect mega-menu.php', type: 'file', target: 'inc/mega-menu.php' },
           },
           {
@@ -531,6 +534,22 @@ export function OptionsGuidePanel({
                     target: 'inc/theme-setup.php',
                   }
                 : undefined,
+          },
+          {
+            id: 'theme-auto-updater',
+            name: 'Native Theme Auto-Updates (GitHub, Google Drive & JSON)',
+            currentValue: updaterDetails.summaryLabel,
+            whatItControls:
+              'Lets exported WordPress themes receive one-click updates in Dashboard -> Updates and Appearance -> Themes just like plugins, pulling releases from a GitHub repository, a shared Google Drive folder, both together, or a self-hosted HTTPS JSON manifest.',
+            wordPressImpact:
+              'Writes Update URI in style.css, exports inc/theme-updater.php (and a starter theme-update.json for Drive/JSON modes), normalizes extracted ZIP folder names to match the active theme slug, and adds a Step 4 Check for Updates Now card in Appearance -> Theme Setup. Private GitHub tokens and Google Drive API keys are configured safely inside WordPress Admin or wp-config.php.',
+            action: updaterDetails.isActive
+              ? {
+                  label: 'Inspect Theme Updater PHP',
+                  type: 'file',
+                  target: 'inc/theme-updater.php',
+                }
+              : undefined,
           },
           {
             id: 'seo-yoast-rankmath',

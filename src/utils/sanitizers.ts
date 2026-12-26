@@ -23,6 +23,9 @@ import type {
   ThemeChromeConfig,
   ThemeColors,
   ThemeDarkModeConfig,
+  ThemeUpdaterConfig,
+  ThemeUpdaterPrimarySource,
+  ThemeUpdaterSourceMode,
   WordPressThemeBlueprint,
 } from '../types/theme';
 import { deriveDarkPaletteFromLight } from './contrast';
@@ -384,6 +387,327 @@ export function normalizePluginPackageUrl(rawUrl: string): {
   }
 
   return { valid: true, normalizedUrl: parsed.toString(), isGitHubRepo: false };
+}
+
+export const DEFAULT_THEME_UPDATER_CONFIG: ThemeUpdaterConfig = {
+  enabled: false,
+  sourceMode: 'github',
+  githubRepoUrl: '',
+  githubBranch: 'main',
+  googleDriveFolderUrl: '',
+  manifestUrl: '',
+  primarySource: 'github',
+};
+
+function isBlockedPrivateHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^169\.254\./.test(host)
+  );
+}
+
+export function sanitizeGitHubBranch(raw: string | undefined, fallback = 'main'): string {
+  const cleaned = (raw ?? '')
+    .trim()
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/[^a-zA-Z0-9._/-]/g, '')
+    .replace(/\.{2,}/g, '')
+    .slice(0, 80);
+  return cleaned || fallback;
+}
+
+export interface NormalizedGitHubThemeRepoResult {
+  valid: boolean;
+  canonicalUrl: string;
+  owner: string;
+  repo: string;
+  detectedBranch: string;
+  error?: string;
+}
+
+export function normalizeGitHubThemeRepoUrl(rawUrl: string): NormalizedGitHubThemeRepoResult {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) {
+    return { valid: false, canonicalUrl: '', owner: '', repo: '', detectedBranch: '' };
+  }
+  if (trimmed.length > 500) {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      owner: '',
+      repo: '',
+      detectedBranch: '',
+      error: 'GitHub repository URL must be 500 characters or fewer.',
+    };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      owner: '',
+      repo: '',
+      detectedBranch: '',
+      error: 'Enter a valid https://github.com/owner/repo URL.',
+    };
+  }
+  if (parsed.protocol !== 'https:') {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      owner: '',
+      repo: '',
+      detectedBranch: '',
+      error: 'GitHub repository URLs must use https://.',
+    };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'github.com' && host !== 'www.github.com') {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      owner: '',
+      repo: '',
+      detectedBranch: '',
+      error: 'Enter a github.com repository link (e.g. https://github.com/owner/theme-repo).',
+    };
+  }
+  const cleanPath = parsed.pathname.replace(/\/+$/, '').replace(/\.git$/i, '');
+  const segments = cleanPath.split('/').filter(Boolean);
+  if (segments.length < 2) {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      owner: '',
+      repo: '',
+      detectedBranch: '',
+      error: 'Include both owner and repository name (e.g. https://github.com/owner/theme-repo).',
+    };
+  }
+  const [owner, repo] = segments;
+  if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/.test(owner) || !/^[a-zA-Z0-9._-]{1,100}$/.test(repo)) {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      owner: '',
+      repo: '',
+      detectedBranch: '',
+      error: 'GitHub owner or repository name contains unsupported characters.',
+    };
+  }
+  let detectedBranch = '';
+  if (segments.length >= 4 && segments[2] === 'tree') {
+    detectedBranch = sanitizeGitHubBranch(segments.slice(3).join('/'), '');
+  }
+  return {
+    valid: true,
+    canonicalUrl: `https://github.com/${owner}/${repo}`,
+    owner,
+    repo,
+    detectedBranch,
+  };
+}
+
+export interface NormalizedGoogleDriveFolderResult {
+  valid: boolean;
+  canonicalUrl: string;
+  folderId: string;
+  error?: string;
+}
+
+export function normalizeGoogleDriveFolderUrl(rawUrl: string): NormalizedGoogleDriveFolderResult {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) {
+    return { valid: false, canonicalUrl: '', folderId: '' };
+  }
+  if (trimmed.length > 500) {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      folderId: '',
+      error: 'Google Drive folder URL must be 500 characters or fewer.',
+    };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      folderId: '',
+      error: 'Enter a valid https://drive.google.com/drive/folders/... link.',
+    };
+  }
+  if (parsed.protocol !== 'https:') {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      folderId: '',
+      error: 'Google Drive folder URLs must use https://.',
+    };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'drive.google.com' && host !== 'www.drive.google.com') {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      folderId: '',
+      error: 'Paste a shared Google Drive folder link from drive.google.com.',
+    };
+  }
+
+  let folderId = '';
+  const folderMatch = parsed.pathname.match(
+    /^\/drive\/(?:u\/\d+\/|mobile\/)?folders\/([a-zA-Z0-9_-]{10,128})(?:\/|$)/,
+  );
+  if (folderMatch?.[1]) {
+    folderId = folderMatch[1];
+  } else if (
+    parsed.pathname === '/open' ||
+    parsed.pathname === '/embeddedfolderview' ||
+    parsed.pathname.startsWith('/drive/folders')
+  ) {
+    const queryId = (parsed.searchParams.get('id') || '').trim();
+    if (/^[a-zA-Z0-9_-]{10,128}$/.test(queryId)) {
+      folderId = queryId;
+    }
+  }
+
+  if (!folderId) {
+    return {
+      valid: false,
+      canonicalUrl: '',
+      folderId: '',
+      error:
+        'Could not detect a Google Drive folder ID. Paste a link like https://drive.google.com/drive/folders/YOUR_FOLDER_ID.',
+    };
+  }
+
+  return {
+    valid: true,
+    canonicalUrl: `https://drive.google.com/drive/folders/${folderId}`,
+    folderId,
+  };
+}
+
+export interface NormalizedThemeManifestResult {
+  valid: boolean;
+  normalizedUrl: string;
+  error?: string;
+}
+
+export function normalizeThemeUpdateManifestUrl(rawUrl: string): NormalizedThemeManifestResult {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) {
+    return { valid: false, normalizedUrl: '' };
+  }
+  if (trimmed.length > 500) {
+    return {
+      valid: false,
+      normalizedUrl: '',
+      error: 'Manifest URL must be 500 characters or fewer.',
+    };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      valid: false,
+      normalizedUrl: '',
+      error: 'Enter a valid https:// URL pointing to your theme update JSON manifest.',
+    };
+  }
+  if (parsed.protocol !== 'https:') {
+    return {
+      valid: false,
+      normalizedUrl: '',
+      error: 'Theme update manifest URLs must use https:// for WordPress security.',
+    };
+  }
+  if (isBlockedPrivateHostname(parsed.hostname)) {
+    return {
+      valid: false,
+      normalizedUrl: '',
+      error: 'Local or private network URLs cannot be fetched by remote WordPress sites.',
+    };
+  }
+  return { valid: true, normalizedUrl: parsed.toString() };
+}
+
+export function resolveThemeUpdaterConfig(
+  raw?: Partial<ThemeUpdaterConfig> | null,
+  fallback?: Partial<ThemeUpdaterConfig> | null,
+): ThemeUpdaterConfig {
+  const base = {
+    ...DEFAULT_THEME_UPDATER_CONFIG,
+    ...(fallback ?? {}),
+  };
+  const src = raw ?? {};
+
+  const sourceMode: ThemeUpdaterSourceMode =
+    src.sourceMode === 'github' ||
+    src.sourceMode === 'google-drive' ||
+    src.sourceMode === 'github-and-drive' ||
+    src.sourceMode === 'json-manifest'
+      ? src.sourceMode
+      : base.sourceMode;
+
+  const primarySource: ThemeUpdaterPrimarySource =
+    src.primarySource === 'google-drive' || src.primarySource === 'github'
+      ? src.primarySource
+      : base.primarySource;
+
+  const rawGhUrl = typeof src.githubRepoUrl === 'string' ? src.githubRepoUrl.trim().slice(0, 500) : base.githubRepoUrl;
+  const ghCheck = normalizeGitHubThemeRepoUrl(rawGhUrl);
+  const safeGhUrl = ghCheck.valid ? ghCheck.canonicalUrl : rawGhUrl === '' ? '' : base.githubRepoUrl;
+
+  const branchInput =
+    typeof src.githubBranch === 'string' && src.githubBranch.trim()
+      ? src.githubBranch
+      : ghCheck.detectedBranch || base.githubBranch;
+
+  const rawDriveUrl =
+    typeof src.googleDriveFolderUrl === 'string'
+      ? src.googleDriveFolderUrl.trim().slice(0, 500)
+      : base.googleDriveFolderUrl;
+  const driveCheck = normalizeGoogleDriveFolderUrl(rawDriveUrl);
+  const safeDriveUrl = driveCheck.valid
+    ? driveCheck.canonicalUrl
+    : rawDriveUrl === ''
+      ? ''
+      : base.googleDriveFolderUrl;
+
+  const rawManifestUrl =
+    typeof src.manifestUrl === 'string' ? src.manifestUrl.trim().slice(0, 500) : base.manifestUrl;
+  const manifestCheck = normalizeThemeUpdateManifestUrl(rawManifestUrl);
+  const safeManifestUrl = manifestCheck.valid
+    ? manifestCheck.normalizedUrl
+    : rawManifestUrl === ''
+      ? ''
+      : base.manifestUrl;
+
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : base.enabled,
+    sourceMode,
+    githubRepoUrl: safeGhUrl,
+    githubBranch: sanitizeGitHubBranch(branchInput, 'main'),
+    googleDriveFolderUrl: safeDriveUrl,
+    manifestUrl: safeManifestUrl,
+    primarySource,
+  };
 }
 
 export function resolvePluginInstallerConfig(
@@ -1305,6 +1629,7 @@ export function normalizeBlueprint(
     footerTagline: (candidate.footerTagline || base.footerTagline).trim().slice(0, 140),
     customCss: sanitizeCustomCss(candidate.customCss ?? base.customCss),
     plugins: sanitizePluginConfig(candidate.plugins, base.plugins),
+    themeUpdater: resolveThemeUpdaterConfig(candidate.themeUpdater, base.themeUpdater),
     ecosystem: resolvedEcosystem,
     updatedAt: new Date().toISOString(),
   };
@@ -1328,6 +1653,10 @@ export function sanitizeStudioDefaultStack(
     sourceType: p.sourceType === 'bundled' ? ('url' as const) : p.sourceType,
     bundledFileName: undefined,
   }));
+  const safeThemeUpdater = resolveThemeUpdaterConfig(
+    raw?.pluginsInstaller?.themeUpdater,
+    fallbackBlueprint.themeUpdater,
+  );
 
   const safeEco = sanitizeEcosystemConfig(
     {
@@ -1352,6 +1681,7 @@ export function sanitizeStudioDefaultStack(
     pluginsInstaller: {
       enabled: safePlugins.installer?.enabled ?? true,
       plugins: installerPlugins,
+      themeUpdater: safeThemeUpdater,
     },
     slideStudioPro: safePlugins.slideStudioPro,
     formaForge: safePlugins.formaForge,

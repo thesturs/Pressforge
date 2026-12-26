@@ -36,6 +36,12 @@ import { generateKadenceArchitectureFiles } from './wpKadenceGenerator';
 import { buildPluginInstallerPhp, getActiveInstallerPlugins } from './pluginInstaller';
 import { buildThemeSetupPhp } from './wpThemeSetupGenerator';
 import {
+  buildSampleThemeUpdateManifestJson,
+  buildThemeUpdaterPhp,
+  getThemeUpdaterResolvedDetails,
+  isThemeUpdaterConfigured,
+} from './wpThemeUpdaterGenerator';
+import {
   generateWpMegaMenuCss,
   generateWpMegaMenuJs,
   generateWpMegaMenuPhp,
@@ -129,9 +135,15 @@ ${vars}
   background-color: var(--wp-bg);
   border-bottom: 1px solid var(--wp-border);`;
 
+  const updaterDetails = getThemeUpdaterResolvedDetails(bp);
+  const updateUriHeaderLine =
+    updaterDetails.isActive && updaterDetails.updateUri
+      ? `\nUpdate URI: ${sanitizeHeaderCommentText(updaterDetails.updateUri, updaterDetails.updateUri)}`
+      : '';
+
   return `/*
 Theme Name: ${name}
-Theme URI: https://wordpress.org/themes/${slug}/
+Theme URI: https://wordpress.org/themes/${slug}/${updateUriHeaderLine}
 Author: ${author}
 Author URI: https://pressforge.studio/
 Description: ${desc}
@@ -1211,6 +1223,7 @@ function buildThemeJson(bp: WordPressThemeBlueprint): string {
           recentPostsGrid: resolveRecentPostsConfig(bp.recentPostsConfig).enabled,
           themeSetup: true,
           pluginInstaller: installerPlugins.length > 0,
+          themeUpdater: isThemeUpdaterConfigured(bp),
           woocommerce: bp.ecosystem.woocommerce.enabled,
           learnDash: bp.ecosystem.learnDash.enabled,
           yoastAndRankMathSeo: seo.enabled,
@@ -1269,6 +1282,7 @@ function buildFunctionsPhp(bp: WordPressThemeBlueprint): string {
   const seo = resolveSeoConfig(bp.ecosystem);
   const cf = resolveCustomFieldsConfig(bp.ecosystem);
   const hasPluginInstaller = getActiveInstallerPlugins(bp).length > 0;
+  const hasThemeUpdater = isThemeUpdaterConfigured(bp);
   const mega = resolveEffectiveMegaMenu(bp);
 
   const headerCfg = resolveHeaderHeightConfig(bp.chrome);
@@ -1326,6 +1340,9 @@ add_action( 'wp_enqueue_scripts', '${fn}_customizer_css', 20 );`;
   ];
   if (hasPluginInstaller) {
     compatRequires.push(`require_once get_template_directory() . '/inc/plugin-installer.php';`);
+  }
+  if (hasThemeUpdater) {
+    compatRequires.push(`require_once get_template_directory() . '/inc/theme-updater.php';`);
   }
   compatRequires.push(`require_once get_template_directory() . '/inc/theme-setup.php';`);
   if (seo.enabled) {
@@ -2681,6 +2698,27 @@ ${bundledLogoBranch}
           widget.styleVariant === 'underline'
             ? 'primary-navigation primary-navigation--underline'
             : 'primary-navigation';
+        const wpOverlayFooterItems: string[] = [];
+        if (bp.chrome.showHeaderSearch) {
+          wpOverlayFooterItems.push(
+            `\t\t\t\t\t<a class="pf-mobile-overlay-action" href="<?php echo esc_url( home_url( '/?s=' ) ); ?>"><?php esc_html_e( 'Search', '${slug}' ); ?></a>`,
+          );
+        }
+        if (bp.ecosystem.woocommerce.enabled && bp.chrome.showHeaderCart) {
+          wpOverlayFooterItems.push(
+            `\t\t\t\t\t<?php if ( function_exists( 'wc_get_cart_url' ) ) : ?>\n\t\t\t\t\t\t<a class="pf-mobile-overlay-action" href="<?php echo esc_url( wc_get_cart_url() ); ?>"><?php esc_html_e( 'Cart', '${slug}' ); ?></a>\n\t\t\t\t\t<?php endif; ?>`,
+          );
+        }
+        if (bp.darkMode.strategy !== 'off') {
+          wpOverlayFooterItems.push(
+            `\t\t\t\t\t<button type="button" class="pf-mobile-overlay-action pf-theme-toggle" data-label-light="<?php esc_attr_e( 'Switch to Light Mode', '${slug}' ); ?>" data-label-dark="<?php esc_attr_e( 'Switch to Dark Mode', '${slug}' ); ?>" aria-pressed="${bp.darkMode.strategy === 'default-dark' ? 'true' : 'false'}" aria-label="<?php esc_attr_e( 'Toggle color mode', '${slug}' ); ?>"><?php esc_html_e( 'Theme', '${slug}' ); ?></button>`,
+          );
+        }
+        const wpOverlayFooterMarkup =
+          wpOverlayFooterItems.length > 0
+            ? `\n\t\t\t\t<div class="pf-mobile-overlay-footer">\n${wpOverlayFooterItems.join('\n')}\n\t\t\t\t</div>`
+            : '';
+
         return `\t\t\t<button
 \t\t\t\ttype="button"
 \t\t\t\tclass="menu-toggle pf-mobile-menu-toggle"
@@ -2721,7 +2759,7 @@ ${navFallback}
 \t\t\t\t\t\t<?php
 \t\t\t\t\t}
 \t\t\t\t\t?>
-\t\t\t\t</div>
+\t\t\t\t</div>${wpOverlayFooterMarkup}
 \t\t\t</nav>`;
       }
       case 'cta-button': {
@@ -3932,9 +3970,9 @@ function buildThemeJs(bp: WordPressThemeBlueprint): string {
   const darkModeBlock =
     bp.darkMode.strategy !== 'off'
       ? `
-  // Accessible light/dark mode toggle synchronized with localStorage
-  var themeToggle = document.querySelector('.pf-theme-toggle');
-  if (themeToggle) {
+  // Accessible light/dark mode toggles synchronized across desktop header and mobile overlay
+  var themeToggles = document.querySelectorAll('.pf-theme-toggle');
+  if (themeToggles.length > 0) {
     var root = document.documentElement;
     var resolveCurrentMode = function () {
       var explicit = root.getAttribute('data-theme');
@@ -3950,19 +3988,27 @@ function buildThemeJs(bp: WordPressThemeBlueprint): string {
     };
 
     var syncToggleState = function (mode) {
-      themeToggle.setAttribute('aria-pressed', mode === 'dark' ? 'true' : 'false');
-      themeToggle.textContent = mode === 'dark' ? 'Light' : 'Dark';
+      themeToggles.forEach(function (btn) {
+        btn.setAttribute('aria-pressed', mode === 'dark' ? 'true' : 'false');
+        var nextLabel =
+          mode === 'dark'
+            ? btn.getAttribute('data-label-light') || 'Light'
+            : btn.getAttribute('data-label-dark') || 'Dark';
+        btn.textContent = nextLabel;
+      });
     };
 
     syncToggleState(resolveCurrentMode());
 
-    themeToggle.addEventListener('click', function () {
-      var next = resolveCurrentMode() === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      try {
-        localStorage.setItem('pf-theme-mode', next);
-      } catch (e) {}
-      syncToggleState(next);
+    themeToggles.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var next = resolveCurrentMode() === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try {
+          localStorage.setItem('pf-theme-mode', next);
+        } catch (e) {}
+        syncToggleState(next);
+      });
     });
   }
 `
@@ -4031,6 +4077,15 @@ function buildThemeJs(bp: WordPressThemeBlueprint): string {
       }
       var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
       if (link) {
+        var rawHref = (link.getAttribute('href') || '').trim();
+        var parentMega = link.closest('.pf-nav-item--has-mega, .pf-nav-item--has-dropdown');
+        if (
+          parentMega &&
+          link.classList.contains('pf-nav-item__link') &&
+          (rawHref === '' || rawHref === '#')
+        ) {
+          return;
+        }
         setMobileMenuOpen(false, false);
       }
     });
@@ -4193,13 +4248,21 @@ ${bp.description}
 4. Open Appearance > Theme Setup for the 3-step launch checklist: (1) One-click companion plugin installation, (2) Starter pages, menus, widgets & sample posts verification, and (3) Theme Options Customizer + JSON settings export/import.
 5. Customize colors, header heights, monogram logo fallback, layout, and Recent Posts grid under Appearance > Customize > Theme Options.
 ${bundledLines.length > 0 ? `\n== Bundled Brand, Media & Plugin Assets ==\n${bundledLines.join('\n')}\n` : ''}
-== Unified Theme Setup & Companion Plugin Installer ==
-* Appearance > Theme Setup: ENABLED — inc/theme-setup.php provides a unified 3-step launch screen with one-click plugin installation, non-destructive starter page/menu/widget/post seeding, Customizer deep links, and allowlisted JSON settings export/import.
+== Unified Theme Setup, Companion Plugins & Native Theme Auto-Updates ==
+* Appearance > Theme Setup: ENABLED — inc/theme-setup.php provides a unified launch screen with one-click plugin installation, non-destructive starter page/menu/widget/post seeding, Customizer deep links, allowlisted JSON settings export/import, and native Theme Auto-Update checks.
 * WP Admin Notice: ${installerPlugins.length > 0 ? `ENABLED — inc/plugin-installer.php prompts administrators with one-click Install & Activate buttons (plus Install & Activate All) for: ${installerPlugins.map((p) => p.name).join(', ')}.` : 'Disabled in this build.'}
+* Native Theme Auto-Updater: ${(() => {
+    const u = getThemeUpdaterResolvedDetails(bp);
+    if (!u.isActive) {
+      return 'Disabled in this build.';
+    }
+    const fnUpper = sanitizePhpPrefix(slug).toUpperCase();
+    return `ENABLED (${u.summaryLabel}) — inc/theme-updater.php hooks WordPress core Dashboard > Updates & Appearance > Themes (with Update URI header in style.css, 12-hour transient caching, ZIP folder slug normalization, and manual "Check for Updates Now" inside Appearance > Theme Setup). For private GitHub repos or Google Drive API v3, optionally define ${fnUpper}_GITHUB_TOKEN or ${fnUpper}_GDRIVE_API_KEY in wp-config.php (or configure in Appearance > Theme Setup).`;
+  })()}
 
 == Preconfigured Starter Pages, Mega Menu & Non-Destructive Widgets ==
 * Auto-Setup on Theme Activation: ENABLED — inc/components/starter-setup.php idempotently creates missing Home, Blog, and Contact Us pages, configures Reading Settings (static Front Page + Posts Page so front-page.php is active immediately), auto-builds the Primary Mega Menu from current published pages with nested columns/descriptions/icons/promo cards, populates empty Homepage Hero, Footer & Mega Menu Widget Areas (mega-menu-1..4), and seeds starter posts on blank blogs (never overwriting existing pages, menus, widgets, or posts).
-* Native WordPress Mega Menu Builder: ENABLED — inc/mega-menu.php extends Appearance > Menus with drag-and-indent multi-column Mega Menu controls (2-4 columns, panel width, icons, badges, descriptions, featured image cards, promo cards, and live WordPress Widget Areas mega-menu-1..4) plus Customizer toggle under Appearance > Customize > Theme Options > Mega Menu.
+* Native WordPress Mega Menu Builder: ENABLED — inc/mega-menu.php extends Appearance > Menus with drag-and-indent multi-column Mega Menu controls (2-4 columns, panel width, icons, badges, descriptions, featured image cards, promo cards, live WordPress Widget Areas mega-menu-1..4, and per-item Hide on Mobile) plus Customizer controls under Appearance > Customize > Theme Options > Mega Menu (including responsive full-screen mobile overlay breakpoint ${resolveMegaMenuMobileSettings(bp.megaMenu).mobileBreakpointPx}px and mobile widget/promo visibility toggles).
 * Native WordPress Recent Posts Grid: ${rp.enabled ? `ENABLED — ${rp.columns}-column responsive WP_Query post grid ("${rp.cardDensity}" density) on front-page.php, home.php, and archives via template-parts/content-post-card.php.` : 'Disabled in this build.'}
 * Basic Navigation: Home, Blog, Contact Us${bp.ecosystem.woocommerce.enabled ? ' + Shop' : ''}${bp.ecosystem.learnDash.enabled ? ' + Courses' : ''} with automatic WordPress permalink fallbacks in header.php.
 
@@ -4259,6 +4322,12 @@ export function generateWordPressThemeFiles(
   const slug = sanitizeSlug(bp.slug || bp.themeName);
   const fn = sanitizePhpPrefix(slug);
   const activeInstallerPlugins = getActiveInstallerPlugins(bp);
+  const updaterDetails = getThemeUpdaterResolvedDetails(bp);
+  const includeSampleManifest =
+    updaterDetails.isActive &&
+    (updaterDetails.sourceMode === 'google-drive' ||
+      updaterDetails.sourceMode === 'github-and-drive' ||
+      updaterDetails.sourceMode === 'json-manifest');
 
   const files: Array<Omit<GeneratedThemeFile, 'sizeBytes'>> = [
     { path: 'style.css', language: 'css', category: 'core', content: buildStyleCss(bp) },
@@ -4278,6 +4347,16 @@ export function generateWordPressThemeFiles(
             language: 'php' as const,
             category: 'plugin-compat' as const,
             content: buildPluginInstallerPhp(bp, fn, slug, bundledPluginAssets),
+          },
+        ]
+      : []),
+    ...(updaterDetails.isActive
+      ? [
+          {
+            path: 'inc/theme-updater.php',
+            language: 'php' as const,
+            category: 'architecture' as const,
+            content: buildThemeUpdaterPhp(bp, fn, slug),
           },
         ]
       : []),
@@ -4359,6 +4438,15 @@ export function generateWordPressThemeFiles(
       language: 'php',
       category: 'plugin-compat',
       content: buildSectionFormaForgePhp(bp),
+    });
+  }
+
+  if (includeSampleManifest) {
+    files.push({
+      path: 'theme-update.json',
+      language: 'json',
+      category: 'docs',
+      content: buildSampleThemeUpdateManifestJson(bp),
     });
   }
 

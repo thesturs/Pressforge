@@ -7,11 +7,15 @@ import {
   deriveBrandMonogram,
   escapePhpSingleQuoted,
   normalizeBlueprint,
+  normalizeGitHubThemeRepoUrl,
+  normalizeGoogleDriveFolderUrl,
   normalizePluginPackageUrl,
+  normalizeThemeUpdateManifestUrl,
   resolveBrandLogoConfig,
   resolveHeaderHeightConfig,
   resolvePluginInstallerConfig,
   resolveRecentPostsConfig,
+  resolveThemeUpdaterConfig,
   sanitizeChromeConfig,
   sanitizeCssClassPrefix,
   sanitizeCustomCss,
@@ -2719,12 +2723,14 @@ test('v1.9.9 WordPress export emits full-screen mobile overlay, Customizer break
   const starterPhp = byPath.get('inc/components/starter-setup.php')!;
   const themeSetupPhp = byPath.get('inc/theme-setup.php')!;
 
-  // header.php full-screen overlay structure & dynamic breakpoint attribute
+  // header.php full-screen overlay structure, footer actions & dynamic breakpoint attribute
   assert.ok(headerPhp.includes('pf-mobile-menu-toggle'));
   assert.ok(headerPhp.includes('data-mobile-breakpoint='));
   assert.ok(headerPhp.includes('pf-mobile-overlay-header'));
   assert.ok(headerPhp.includes('pf-mobile-menu-close'));
   assert.ok(headerPhp.includes('pf-mobile-overlay-body'));
+  assert.ok(headerPhp.includes('pf-mobile-overlay-footer'));
+  assert.ok(headerPhp.includes('pf-mobile-overlay-action'));
 
   // functions.php Customizer mobile breakpoint & widget/promo visibility controls
   assert.ok(functionsPhp.includes('_mega_mobile_breakpoint'));
@@ -2732,7 +2738,7 @@ test('v1.9.9 WordPress export emits full-screen mobile overlay, Customizer break
   assert.ok(functionsPhp.includes('_mega_mobile_promos'));
   assert.ok(functionsPhp.includes('_sanitize_mega_mobile_breakpoint'));
 
-  // inc/mega-menu.php dynamic responsive CSS, body_class toggles, and Appearance -> Menus per-item checkbox
+  // inc/mega-menu.php dynamic responsive CSS, touch targets, reduced-motion, body_class toggles, and Appearance -> Menus per-item checkbox
   assert.ok(megaPhp.includes('_get_mega_menu_mobile_breakpoint'));
   assert.ok(megaPhp.includes('_show_mega_widgets_on_mobile'));
   assert.ok(megaPhp.includes('_show_mega_promos_on_mobile'));
@@ -2743,18 +2749,194 @@ test('v1.9.9 WordPress export emits full-screen mobile overlay, Customizer break
   assert.ok(megaPhp.includes('pf-mobile-hide-widgets'));
   assert.ok(megaPhp.includes('pf-mobile-hide-promos'));
   assert.ok(megaPhp.includes('pf-mobile-menu-open'));
+  assert.ok(megaPhp.includes('@media (hover: none), (pointer: coarse)'));
+  assert.ok(megaPhp.includes('@media (prefers-reduced-motion: reduce)'));
 
-  // assets/js/theme.js full-screen overlay controller (scroll lock, close button, focus trap, resize cleanup)
+  // assets/js/theme.js full-screen overlay controller (scroll lock, close button, focus trap, synced dark toggles, resize cleanup)
   assert.ok(themeJs.includes('pf-mobile-menu-open'));
   assert.ok(themeJs.includes('pf-mobile-menu-close'));
   assert.ok(themeJs.includes('data-mobile-breakpoint'));
   assert.ok(themeJs.includes("event.key === 'Tab'"));
+  assert.ok(themeJs.includes("document.querySelectorAll('.pf-theme-toggle')"));
 
   // starter-setup.php persists per-item hide-on-mobile meta and theme-setup.php exports mobile theme_mods
   assert.ok(starterPhp.includes("'_pf_mega_hide_mobile' => '1'"));
   assert.ok(themeSetupPhp.includes('_mega_mobile_breakpoint'));
   assert.ok(themeSetupPhp.includes('_mega_mobile_widgets'));
   assert.ok(themeSetupPhp.includes('_mega_mobile_promos'));
+  assert.ok((byPath.get('README.txt') ?? '').includes('900px'));
+});
+
+test('v1.9.10 Mega Menu overlay fixes vertical stacking, desktop .pf-nav-list spacing, 2-col tablet / 1-col phone grid, and edge-to-edge padding', () => {
+  const previewHtml = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, { page: 'home' });
+
+  // Desktop .pf-nav-list horizontal flex gap
+  assert.match(
+    previewHtml,
+    /\.pf-nav-list\s*\{\s*display:\s*flex;\s*align-items:\s*center;\s*gap:\s*1\.25rem;/,
+    'Desktop .pf-nav-list must maintain horizontal flex layout with gap',
+  );
+  // Mobile/tablet overlay stacks .pf-nav-item vertically (fixes 50/50 split bug)
+  assert.match(
+    previewHtml,
+    /\.pf-nav-item,\s*\.pf-nav-item--has-mega,\s*\.pf-nav-item--has-dropdown\s*\{\s*position:\s*static;\s*display:\s*flex;\s*flex-direction:\s*column;\s*align-items:\s*stretch;/,
+    'Overlay nav items must explicitly switch to flex-direction: column so panels stack below triggers',
+  );
+  // Tablet 2-column grid with odd last-child full-width span & edge-to-edge padding
+  assert.ok(previewHtml.includes('grid-template-columns: repeat(2, minmax(0, 1fr));'));
+  assert.ok(previewHtml.includes('.pf-mega-panel-inner > .pf-mega-col:last-child:nth-child(odd)'));
+  assert.ok(previewHtml.includes('grid-column: 1 / -1;'));
+  assert.ok(previewHtml.includes('padding: 0.5rem 1.75rem 2rem;'));
+  // Phone < 640px collapses to 1-column stack with compact padding
+  assert.ok(previewHtml.includes('@media (max-width: 639px)'));
+  assert.ok(previewHtml.includes('grid-template-columns: minmax(0, 1fr);'));
+  // Stale 520px .pf-nav gap removed
+  assert.equal(
+    previewHtml.includes('.pf-nav { gap: 0.85rem; }'),
+    false,
+    'Stale @media (max-width: 520px) .pf-nav gap should be removed',
+  );
+
+  // WordPress exported inc/mega-menu.php matches exact responsive behavior
+  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
+  const megaPhp = files.find((f) => f.path === 'inc/mega-menu.php')!.content;
+  assert.match(
+    megaPhp,
+    /\.primary-navigation li\.menu-item,\s*\.primary-navigation > \.pf-mobile-overlay-body > ul > li\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;\s*align-items:\s*stretch;/,
+  );
+  assert.ok(megaPhp.includes('grid-template-columns: repeat(2, minmax(0, 1fr));'));
+  assert.ok(megaPhp.includes('.pf-mega-grid > li:last-child:nth-child(odd)'));
+  assert.ok(megaPhp.includes('@media (max-width: %3$dpx)'));
+  assert.ok(megaPhp.includes('min( 639, max( 320, $max_px ) )'));
+});
+
+test('v1.9.10 Theme Updater URL normalizers validate GitHub repos, Google Drive folders, and HTTPS JSON manifests safely', () => {
+  // GitHub URL normalization
+  const ghMain = normalizeGitHubThemeRepoUrl('https://github.com/atelier-studio/nord-theme.git');
+  assert.equal(ghMain.valid, true);
+  assert.equal(ghMain.canonicalUrl, 'https://github.com/atelier-studio/nord-theme');
+  assert.equal(ghMain.owner, 'atelier-studio');
+  assert.equal(ghMain.repo, 'nord-theme');
+
+  const ghBranch = normalizeGitHubThemeRepoUrl('https://github.com/atelier-studio/nord-theme/tree/release-2');
+  assert.equal(ghBranch.valid, true);
+  assert.equal(ghBranch.detectedBranch, 'release-2');
+
+  assert.equal(normalizeGitHubThemeRepoUrl('http://github.com/atelier-studio/nord-theme').valid, false);
+  assert.equal(normalizeGitHubThemeRepoUrl('https://gitlab.com/atelier-studio/nord-theme').valid, false);
+
+  // Google Drive shared folder URL normalization
+  const gd1 = normalizeGoogleDriveFolderUrl('https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz?usp=sharing');
+  assert.equal(gd1.valid, true);
+  assert.equal(gd1.folderId, '1AbCdEfGhIjKlMnOpQrStUvWxYz');
+  assert.equal(gd1.canonicalUrl, 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz');
+
+  const gd2 = normalizeGoogleDriveFolderUrl('https://drive.google.com/drive/u/0/folders/9ZyXwVuTsRqPoNmLkJiHgFeDcBa');
+  assert.equal(gd2.valid, true);
+  assert.equal(gd2.folderId, '9ZyXwVuTsRqPoNmLkJiHgFeDcBa');
+
+  const gd3 = normalizeGoogleDriveFolderUrl('https://drive.google.com/open?id=AbCdEf1234567890_xyz');
+  assert.equal(gd3.valid, true);
+  assert.equal(gd3.folderId, 'AbCdEf1234567890_xyz');
+
+  assert.equal(normalizeGoogleDriveFolderUrl('http://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp').valid, false);
+  assert.equal(normalizeGoogleDriveFolderUrl('https://drive.google.com/file/d/short/view').valid, false);
+
+  // Custom HTTPS JSON manifest normalization + private host blocking
+  const mfOk = normalizeThemeUpdateManifestUrl('https://updates.example.com/themes/nord/theme-update.json');
+  assert.equal(mfOk.valid, true);
+  assert.equal(normalizeThemeUpdateManifestUrl('http://updates.example.com/update.json').valid, false);
+  assert.equal(normalizeThemeUpdateManifestUrl('https://localhost/update.json').valid, false);
+  assert.equal(normalizeThemeUpdateManifestUrl('https://192.168.1.10/update.json').valid, false);
+  assert.equal(normalizeThemeUpdateManifestUrl('https://10.0.0.5/update.json').valid, false);
+});
+
+test('v1.9.10 Native WordPress Theme Self-Updater exports inc/theme-updater.php, Update URI, Drive & GitHub fetchers, and Default Stack persistence', () => {
+  // Disabled by default: omits inc/theme-updater.php and Update URI header
+  const defaultFiles = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
+  const defaultByPath = new Map(defaultFiles.map((f) => [f.path, f.content]));
+  assert.equal(defaultByPath.has('inc/theme-updater.php'), false);
+  assert.equal(defaultByPath.has('theme-update.json'), false);
+  assert.equal(defaultByPath.get('style.css')!.includes('Update URI:'), false);
+  assert.equal(defaultByPath.get('functions.php')!.includes('inc/theme-updater.php'), false);
+
+  // Dual GitHub + Google Drive Folder enabled
+  const updaterBp = {
+    ...DEFAULT_THEME_BLUEPRINT,
+    themeUpdater: resolveThemeUpdaterConfig({
+      enabled: true,
+      sourceMode: 'github-and-drive',
+      primarySource: 'google-drive',
+      githubRepoUrl: 'https://github.com/atelier-nord/wp-theme',
+      githubBranch: 'main',
+      googleDriveFolderUrl: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz?usp=sharing',
+    }),
+  };
+
+  const files = generateWordPressThemeFiles(updaterBp);
+  const byPath = new Map(files.map((f) => [f.path, f.content]));
+
+  const styleCss = byPath.get('style.css')!;
+  const functionsPhp = byPath.get('functions.php')!;
+  const updaterPhp = byPath.get('inc/theme-updater.php')!;
+  const setupPhp = byPath.get('inc/theme-setup.php')!;
+  const sampleManifest = byPath.get('theme-update.json')!;
+  const themeJson = JSON.parse(byPath.get('theme.json')!);
+
+  // style.css Update URI uses primary source (Google Drive canonical URL)
+  assert.ok(
+    styleCss.includes('Update URI: https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz'),
+    'style.css must emit Update URI header to prevent wp.org slug collisions',
+  );
+  assert.ok(functionsPhp.includes("require_once get_template_directory() . '/inc/theme-updater.php';"));
+  assert.equal(themeJson.settings.custom.pluginSupport.themeUpdater, true);
+
+  // inc/theme-updater.php core WP hooks, GitHub & Google Drive handlers, ZIP folder normalizer, and security guards
+  assert.ok(updaterPhp.includes("add_filter( 'pre_set_site_transient_update_themes'"));
+  assert.ok(updaterPhp.includes("add_filter( 'upgrader_source_selection'"));
+  assert.ok(updaterPhp.includes("add_action( 'upgrader_process_complete'"));
+  assert.ok(updaterPhp.includes("add_filter( 'http_request_args'"));
+  assert.ok(updaterPhp.includes('https://api.github.com/repos/'));
+  assert.ok(updaterPhp.includes('https://raw.githubusercontent.com/'));
+  assert.ok(updaterPhp.includes('https://www.googleapis.com/drive/v3/files'));
+  assert.ok(updaterPhp.includes('https://drive.google.com/embeddedfolderview?id='));
+  assert.ok(updaterPhp.includes('https://drive.usercontent.google.com/download?id='));
+  assert.ok(updaterPhp.includes("current_user_can( 'update_themes' )"));
+  assert.ok(updaterPhp.includes('check_admin_referer'));
+  assert.ok(updaterPhp.includes('_GITHUB_TOKEN'));
+  assert.ok(updaterPhp.includes('_GDRIVE_API_KEY'));
+  assert.ok(setupPhp.includes('_render_theme_updater_card'));
+
+  // Sample theme-update.json template included for Google Drive / JSON manifest modes
+  const parsedManifest = JSON.parse(sampleManifest);
+  assert.equal(parsedManifest.theme, updaterBp.slug);
+  assert.equal(parsedManifest.version, updaterBp.version);
+
+  // My Default Stack round-trip preserves themeUpdater without adding extra top-level stack keys (Firestore compatible)
+  const stack = extractDefaultStackFromBlueprint(updaterBp, 'Agency Stack');
+  assert.deepEqual(Object.keys(stack).sort(), [
+    'chromeDefaults',
+    'formaForge',
+    'id',
+    'kadence',
+    'label',
+    'learnDash',
+    'pluginsInstaller',
+    'recentPostsConfig',
+    'slideStudioPro',
+    'themeSystems',
+    'updatedAt',
+    'woocommerce',
+  ]);
+  const restored = applyDefaultStackToBlueprint(DEFAULT_THEME_BLUEPRINT, stack);
+  assert.equal(restored.themeUpdater?.enabled, true);
+  assert.equal(restored.themeUpdater?.sourceMode, 'github-and-drive');
+  assert.equal(restored.themeUpdater?.primarySource, 'google-drive');
+  assert.equal(restored.themeUpdater?.githubRepoUrl, 'https://github.com/atelier-nord/wp-theme');
+  assert.equal(
+    restored.themeUpdater?.googleDriveFolderUrl,
+    'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz',
+  );
 });
 
 

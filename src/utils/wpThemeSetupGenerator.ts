@@ -285,6 +285,12 @@ if ( ! function_exists( '${fn}_render_theme_setup_page' ) ) {
 				</div>
 				<div id="${fn}-import-live" aria-live="polite" style="display:none;margin-top:10px;font-size:12px;font-weight:500;"></div>
 			</section>
+
+			<?php
+			if ( function_exists( '${fn}_render_theme_updater_card' ) ) {
+				${fn}_render_theme_updater_card();
+			}
+			?>
 		</div>
 
 		<script>

@@ -88,12 +88,10 @@ function buildPreviewRuntimeScript(
   bridgeToken: string,
   slideImages: string[],
   aspectRatio: string,
-  mobileBreakpointPx: number,
 ): string {
   const safeTokenJson = JSON.stringify(bridgeToken);
   const safeSlidesJson = JSON.stringify(slideImages);
   const safeAspectJson = JSON.stringify(aspectRatio);
-  const safeMobileBp = Math.max(600, Math.min(1280, Math.round(mobileBreakpointPx)));
 
   return `<script id="pf-preview-runtime">
 (function () {
@@ -101,11 +99,9 @@ function buildPreviewRuntimeScript(
   var TOKEN = ${safeTokenJson};
   var SLIDES = ${safeSlidesJson};
   var ASPECT = ${safeAspectJson};
-  var MOBILE_BP = ${safeMobileBp};
   var slideIndex = 0;
   var cartCount = 0;
   var scrollTicking = false;
-  var lastMobileTrigger = null;
 
   function postToHost(type, payload) {
     try {
@@ -181,7 +177,10 @@ function buildPreviewRuntimeScript(
       }
       var modeBtns = document.querySelectorAll('[data-pf-action="toggle-color-mode"]');
       for (var m = 0; m < modeBtns.length; m++) {
-        modeBtns[m].textContent = p.colorMode === 'dark' ? 'Light' : 'Dark';
+        modeBtns[m].textContent =
+          p.colorMode === 'dark'
+            ? modeBtns[m].getAttribute('data-label-light') || 'Light'
+            : modeBtns[m].getAttribute('data-label-dark') || 'Dark';
       }
       var footerMode = document.getElementById('pf-footer-mode-label');
       if (footerMode) footerMode.textContent = p.colorMode === 'dark' ? 'Dark Mode' : 'Light Mode';
@@ -297,67 +296,52 @@ function buildPreviewRuntimeScript(
     }
   }
 
-  function isMobileOverlayOpen() {
+  function isMobileMenuOpen() {
     return document.body.classList.contains('pf-mobile-menu-open');
   }
 
-  function openMobileOverlay(triggerEl) {
+  function setMobileOverlayOpen(nextOpen, restoreFocus) {
     var nav = document.getElementById('pf-primary-mobile-nav');
-    if (!nav) return;
-    lastMobileTrigger = triggerEl || document.querySelector('[data-pf-action="open-mobile-menu"]');
-    var header = document.querySelector('.pf-header');
-    if (header) header.classList.remove('is-header-hidden');
-    document.body.classList.add('pf-mobile-menu-open');
-    document.body.style.overflow = 'hidden';
-    nav.classList.add('is-mobile-open');
-    nav.setAttribute('role', 'dialog');
-    nav.setAttribute('aria-modal', 'true');
-    var toggles = document.querySelectorAll('[data-pf-action="open-mobile-menu"]');
-    for (var i = 0; i < toggles.length; i++) {
-      toggles[i].setAttribute('aria-expanded', 'true');
-    }
-    var closeBtn = nav.querySelector('[data-pf-action="close-mobile-menu"]');
-    if (closeBtn && typeof closeBtn.focus === 'function') {
-      window.requestAnimationFrame(function () { closeBtn.focus(); });
-    }
-  }
-
-  function closeMobileOverlay(restoreFocus) {
-    var nav = document.getElementById('pf-primary-mobile-nav');
-    document.body.classList.remove('pf-mobile-menu-open');
-    document.body.style.overflow = '';
+    var toggleBtn = document.querySelector('[data-pf-action="open-mobile-menu"]');
+    var closeBtn = document.querySelector('[data-pf-action="close-mobile-menu"]');
+    document.body.classList.toggle('pf-mobile-menu-open', nextOpen);
+    document.body.style.overflow = nextOpen ? 'hidden' : '';
     if (nav) {
-      nav.classList.remove('is-mobile-open');
-      nav.removeAttribute('role');
-      nav.removeAttribute('aria-modal');
+      nav.classList.toggle('is-mobile-open', nextOpen);
+      if (nextOpen) {
+        nav.setAttribute('role', 'dialog');
+        nav.setAttribute('aria-modal', 'true');
+      } else {
+        nav.removeAttribute('role');
+        nav.removeAttribute('aria-modal');
+      }
     }
-    closeUnpinnedMegaMenus(null);
-    var toggles = document.querySelectorAll('[data-pf-action="open-mobile-menu"]');
-    for (var i = 0; i < toggles.length; i++) {
-      toggles[i].setAttribute('aria-expanded', 'false');
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
     }
-    if (restoreFocus && lastMobileTrigger && typeof lastMobileTrigger.focus === 'function') {
-      lastMobileTrigger.focus();
+    if (nextOpen && closeBtn && typeof closeBtn.focus === 'function') {
+      window.requestAnimationFrame(function () {
+        closeBtn.focus();
+      });
+    } else if (!nextOpen) {
+      closeUnpinnedMegaMenus(null);
+      if (restoreFocus && toggleBtn && typeof toggleBtn.focus === 'function') {
+        toggleBtn.focus();
+      }
     }
   }
-
-  window.addEventListener('resize', function () {
-    if (window.innerWidth >= MOBILE_BP && isMobileOverlayOpen()) {
-      closeMobileOverlay(false);
-    }
-  });
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
-      if (isMobileOverlayOpen()) {
+      if (isMobileMenuOpen()) {
         ev.preventDefault();
-        closeMobileOverlay(true);
+        setMobileOverlayOpen(false, true);
         return;
       }
       closeUnpinnedMegaMenus(null);
       return;
     }
-    if (ev.key === 'Tab' && isMobileOverlayOpen()) {
+    if (ev.key === 'Tab' && isMobileMenuOpen()) {
       var nav = document.getElementById('pf-primary-mobile-nav');
       if (!nav) return;
       var focusables = Array.prototype.slice.call(
@@ -365,7 +349,7 @@ function buildPreviewRuntimeScript(
       ).filter(function (el) {
         return el.offsetParent !== null;
       });
-      if (focusables.length === 0) return;
+      if (!focusables.length) return;
       var first = focusables[0];
       var last = focusables[focusables.length - 1];
       if (ev.shiftKey && document.activeElement === first) {
@@ -375,6 +359,14 @@ function buildPreviewRuntimeScript(
         ev.preventDefault();
         first.focus();
       }
+    }
+  });
+
+  window.addEventListener('resize', function () {
+    var bpAttr = document.body.getAttribute('data-pf-mobile-breakpoint');
+    var bpNum = parseInt(bpAttr, 10) || 1024;
+    if (window.innerWidth >= bpNum && isMobileMenuOpen()) {
+      setMobileOverlayOpen(false, false);
     }
   });
 
@@ -444,6 +436,16 @@ function buildPreviewRuntimeScript(
     var actionEl = target.closest('[data-pf-action]');
     if (actionEl) {
       var action = actionEl.getAttribute('data-pf-action');
+      if (action === 'open-mobile-menu') {
+        ev.preventDefault();
+        setMobileOverlayOpen(true, false);
+        return;
+      }
+      if (action === 'close-mobile-menu') {
+        ev.preventDefault();
+        setMobileOverlayOpen(false, true);
+        return;
+      }
       if (action === 'toggle-color-mode') {
         ev.preventDefault();
         postToHost('TOGGLE_COLOR_MODE');
@@ -460,22 +462,6 @@ function buildPreviewRuntimeScript(
             if (input) input.focus();
           }
         }
-        return;
-      }
-      if (action === 'open-mobile-menu') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (isMobileOverlayOpen()) {
-          closeMobileOverlay(true);
-        } else {
-          openMobileOverlay(actionEl);
-        }
-        return;
-      }
-      if (action === 'close-mobile-menu') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        closeMobileOverlay(true);
         return;
       }
       if (action === 'toggle-mega-menu') {
@@ -590,9 +576,29 @@ function buildPreviewRuntimeScript(
 
     var navEl = target.closest('[data-pf-nav-page], a[href^="#"]');
     if (navEl && !isEditMode()) {
-      if (isMobileOverlayOpen()) {
-        closeMobileOverlay(false);
+      var href = (navEl.getAttribute('href') || '').trim();
+      var isParentToggleLink =
+        navEl.classList.contains('pf-nav-link') &&
+        (href === '' || href === '#') &&
+        navEl.closest('.pf-nav-item--has-mega, .pf-nav-item--has-dropdown');
+      if (isParentToggleLink) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var megaParent = navEl.closest('[data-pf-mega-item]');
+        if (megaParent) {
+          var willOpen = !megaParent.classList.contains('is-mega-open');
+          closeUnpinnedMegaMenus(megaParent);
+          megaParent.classList.toggle('is-mega-open', willOpen);
+          var caretBtn = megaParent.querySelector('[data-pf-action="toggle-mega-menu"]');
+          if (caretBtn) caretBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        }
+        return;
       }
+
+      if (isMobileMenuOpen()) {
+        setMobileOverlayOpen(false, false);
+      }
+
       var navPage = navEl.getAttribute('data-pf-nav-page');
       var href = navEl.getAttribute('href') || '';
       var currentPage = document.body.getAttribute('data-pf-page') || 'home';
@@ -737,12 +743,6 @@ export function buildPreviewSrcDoc(
   const rp = resolveRecentPostsConfig(bp.recentPostsConfig);
   const logoCfg = resolveBrandLogoConfig(bp.chrome);
   const brandMonogram = deriveBrandMonogram(bp.themeName);
-  const resolvedMegaCfg = resolveEffectiveMegaMenu(bp);
-  const megaMobile = resolveMegaMenuMobileSettings(resolvedMegaCfg);
-  const mobileBreakpointMax = Math.max(599, megaMobile.mobileBreakpointPx - 1);
-  const previewBodyClasses: string[] = [];
-  if (!megaMobile.showWidgetsOnMobile) previewBodyClasses.push('pf-mobile-hide-widgets');
-  if (!megaMobile.showPromoCardsOnMobile) previewBodyClasses.push('pf-mobile-hide-promos');
   const ff = bp.plugins.formaForge;
   const wc = bp.ecosystem.woocommerce;
   const ld = bp.ecosystem.learnDash;
@@ -1260,6 +1260,7 @@ export function buildPreviewSrcDoc(
   }
 
   const headerCfg = resolveHeaderHeightConfig(bp.chrome);
+  const megaMobile = resolveMegaMenuMobileSettings(bp.megaMenu);
   const headerBehaviorCss =
     bp.chrome.headerBehavior === 'sticky'
       ? 'position: sticky; top: 0; z-index: 40; backdrop-filter: blur(8px); background: color-mix(in srgb, var(--wp-bg) 92%, transparent); border-bottom: 1px solid var(--wp-border);'
@@ -1350,14 +1351,13 @@ export function buildPreviewSrcDoc(
       case 'brand':
         return brandHtml;
       case 'nav-menu': {
-        const megaCfg = resolvedMegaCfg;
+        const megaCfg = resolveEffectiveMegaMenu(bp);
         const megaTree = buildMegaMenuTree(megaCfg.items);
         const navVariantClass = widget.styleVariant === 'underline' ? ' pf-nav--underline' : '';
 
         const renderMegaWidgetBlock = (node: MegaMenuTreeNode): string => {
           const it = node.item;
           const wType = it.widgetType || 'none';
-          const hideMobileCls = it.hideOnMobile ? ' pf-hide-mobile' : '';
           const heading = escapeHtml(it.widgetHeading || it.label);
           const copy = escapeHtml(it.widgetText || it.description || '');
           const btnLabel = escapeHtml(it.widgetButtonLabel || 'Explore');
@@ -1365,7 +1365,7 @@ export function buildPreviewSrcDoc(
           const slotLabel = it.widgetAreaSlot ? it.widgetAreaSlot.replace('mega-menu-', 'Mega Menu Area ') : 'Mega Menu Area 1';
 
           if (wType === 'search') {
-            return `<div class="pf-mega-widget${hideMobileCls}">
+            return `<div class="pf-mega-widget">
               <div class="pf-mega-widget-title">${heading}</div>
               <form class="pf-mega-search-form" onsubmit="return false;">
                 <input type="search" placeholder="${copy || `Search ${escapeHtml(bp.themeName)}...`}" aria-label="${heading}" />
@@ -1374,7 +1374,7 @@ export function buildPreviewSrcDoc(
             </div>`;
           }
           if (wType === 'newsletter') {
-            return `<div class="pf-mega-widget${hideMobileCls}">
+            return `<div class="pf-mega-widget">
               <div class="pf-mega-widget-title">${heading}</div>
               ${copy ? `<p class="pf-mega-widget-copy">${copy}</p>` : ''}
               <form class="pf-mega-newsletter-form" onsubmit="return false;">
@@ -1386,7 +1386,7 @@ export function buildPreviewSrcDoc(
           }
           if (wType === 'recent-posts') {
             const posts = bp.recentPostsItems.slice(0, 2);
-            return `<div class="pf-mega-widget${hideMobileCls}">
+            return `<div class="pf-mega-widget">
               <div class="pf-mega-widget-title">${heading}</div>
               <div class="pf-mega-recent-list">
                 ${posts
@@ -1405,7 +1405,7 @@ export function buildPreviewSrcDoc(
               it.featuredImage?.imageUrl && /^https:\/\//i.test(it.featuredImage.imageUrl)
                 ? escapeHtml(it.featuredImage.imageUrl)
                 : PREVIEW_IMAGES[(it.featuredImage?.imageIndex ?? 0) % PREVIEW_IMAGES.length];
-            return `<div class="pf-mega-widget pf-mega-widget--promo${hideMobileCls}">
+            return `<div class="pf-mega-widget pf-mega-widget--promo">
               <div class="pf-mega-promo-media"><img src="${imgSrc}" alt="${heading}" referrerpolicy="no-referrer" /></div>
               <div class="pf-mega-widget-title">${heading}</div>
               ${copy ? `<p class="pf-mega-widget-copy">${copy}</p>` : ''}
@@ -1414,20 +1414,20 @@ export function buildPreviewSrcDoc(
           }
           if (wType === 'contact-info') {
             const studioEmail = `hello@${bp.slug || 'studio'}.com`;
-            return `<div class="pf-mega-widget${hideMobileCls}">
+            return `<div class="pf-mega-widget">
               <div class="pf-mega-widget-title">${heading}</div>
               ${copy ? `<p class="pf-mega-widget-copy">${copy}</p>` : ''}
               <a href="mailto:${escapeHtml(studioEmail)}" class="pf-mega-cta-link">${escapeHtml(studioEmail)}</a>
             </div>`;
           }
           if (wType === 'wp-widget-area') {
-            return `<div class="pf-mega-widget pf-mega-widget--wparea${hideMobileCls}">
+            return `<div class="pf-mega-widget pf-mega-widget--wparea">
               <div class="pf-mega-widget-kicker">${escapeHtml(slotLabel)}</div>
               <div class="pf-mega-widget-title">${heading}</div>
               <p class="pf-mega-widget-copy">${copy || 'Renders any Gutenberg Block or WordPress Widget assigned in Appearance → Widgets.'}</p>
             </div>`;
           }
-          return `<div class="pf-mega-widget${hideMobileCls}">
+          return `<div class="pf-mega-widget">
             <div class="pf-mega-widget-title">${heading}</div>
             ${copy ? `<p class="pf-mega-widget-copy">${copy}</p>` : ''}
             <a href="${btnHref}"${it.pageKey ? ` data-pf-nav-page="${it.pageKey}"` : ''} class="pf-mega-cta-link">${btnLabel} &rarr;</a>
@@ -1439,7 +1439,6 @@ export function buildPreviewSrcDoc(
           if (it.widgetType && it.widgetType !== 'none') {
             return renderMegaWidgetBlock(node);
           }
-          const hideMobileCls = it.hideOnMobile ? ' pf-hide-mobile' : '';
           const iconSvg = getMegaMenuIconSvg(it.icon, 15);
           const href = escapeHtml(sanitizeMegaMenuUrl(it.url, '#'));
           const navAttr = it.pageKey ? ` data-pf-nav-page="${it.pageKey}"` : '';
@@ -1452,7 +1451,7 @@ export function buildPreviewSrcDoc(
               it.featuredImage.imageUrl && /^https:\/\//i.test(it.featuredImage.imageUrl)
                 ? escapeHtml(it.featuredImage.imageUrl)
                 : PREVIEW_IMAGES[(it.featuredImage.imageIndex ?? 0) % PREVIEW_IMAGES.length];
-            return `<a href="${href}"${navAttr} class="pf-mega-featured-card${hideMobileCls}">
+            return `<a href="${href}"${navAttr} class="pf-mega-featured-card">
               <div class="pf-mega-featured-thumb"><img src="${imgSrc}" alt="${escapeHtml(it.label)}" referrerpolicy="no-referrer" /></div>
               <div class="pf-mega-featured-body">
                 <div class="pf-mega-link-head">
@@ -1465,7 +1464,7 @@ export function buildPreviewSrcDoc(
             </a>`;
           }
 
-          return `<a href="${href}"${navAttr} class="pf-mega-link${hideMobileCls}">
+          return `<a href="${href}"${navAttr} class="pf-mega-link">
             <div class="pf-mega-link-head">
               ${iconSvg ? `<span class="pf-mega-icon">${iconSvg}</span>` : ''}
               <span class="pf-mega-link-title">${escapeHtml(it.label)}</span>
@@ -1478,13 +1477,13 @@ export function buildPreviewSrcDoc(
         const navItemsMarkup = megaTree
           .map((rootNode, idx) => {
             const root = rootNode.item;
-            const hideMobileCls = root.hideOnMobile ? ' pf-hide-mobile' : '';
             const resolvedTarget = root.pageKey
               ? { href: sanitizeMegaMenuUrl(root.url, '#'), page: root.pageKey }
               : resolveNavTarget(root.label, idx);
             const isCurrent = resolvedTarget.page === page;
             const hasChildren = rootNode.children.length > 0;
             const isMega = Boolean(megaCfg.enabled && root.isMegaMenu && (hasChildren || root.promoCard?.enabled));
+            const hideMobileCls = root.hideOnMobile ? ' pf-hide-mobile' : '';
 
             if (!hasChildren && !isMega) {
               return `<div class="pf-nav-item${hideMobileCls}">
@@ -1501,10 +1500,8 @@ export function buildPreviewSrcDoc(
               const columnsHtml = rootNode.children
                 .map((colNode) => {
                   const col = colNode.item;
-                  const colHideMobileCls = col.hideOnMobile ? ' pf-hide-mobile' : '';
                   if (col.widgetType && col.widgetType !== 'none') {
-                    const promoColCls = col.widgetType === 'promo-card' ? ' pf-mega-col--promo' : ' pf-mega-col--widget';
-                    return `<div class="pf-mega-col${promoColCls}${colHideMobileCls}">${renderMegaWidgetBlock(colNode)}</div>`;
+                    return `<div class="pf-mega-col">${renderMegaWidgetBlock(colNode)}</div>`;
                   }
                   const colIcon = getMegaMenuIconSvg(col.icon, 14);
                   const colLinksHtml =
@@ -1512,7 +1509,7 @@ export function buildPreviewSrcDoc(
                       ? colNode.children.map(renderMegaLinkItem).join('')
                       : renderMegaLinkItem(colNode);
                   const showHeading = !col.hideColumnTitle && colNode.children.length > 0;
-                  return `<div class="pf-mega-col${colHideMobileCls}">
+                  return `<div class="pf-mega-col">
                     ${
                       showHeading
                         ? `<div class="pf-mega-col-title">${colIcon ? `<span class="pf-mega-icon">${colIcon}</span>` : ''}<span>${escapeHtml(col.label)}</span></div>`
@@ -1571,6 +1568,11 @@ export function buildPreviewSrcDoc(
           .join('');
 
         const mobileFooterUtils: string[] = [];
+        if (bp.chrome.showHeaderSearch) {
+          mobileFooterUtils.push(
+            `<button type="button" class="pf-mobile-overlay-action" data-pf-action="toggle-search">Search Site</button>`,
+          );
+        }
         if (bp.ecosystem.woocommerce.enabled && bp.chrome.showHeaderCart) {
           mobileFooterUtils.push(
             `<button type="button" class="pf-mobile-overlay-action" data-pf-nav-page="shop">View Shop &amp; Cart</button>`,
@@ -1578,11 +1580,12 @@ export function buildPreviewSrcDoc(
         }
         if (bp.darkMode.strategy !== 'off') {
           mobileFooterUtils.push(
-            `<button type="button" class="pf-mobile-overlay-action" data-pf-action="toggle-color-mode">${useDarkPalette ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</button>`,
+            `<button type="button" class="pf-mobile-overlay-action" data-pf-action="toggle-color-mode" data-label-light="Switch to Light Mode" data-label-dark="Switch to Dark Mode">${useDarkPalette ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</button>`,
           );
         }
 
-        return `<div class="pf-nav-shell">
+        return `
+        <div class="pf-nav-shell">
           <button type="button" class="pf-mobile-menu-toggle" data-pf-action="open-mobile-menu" aria-label="Open mobile menu" aria-controls="pf-primary-mobile-nav" aria-expanded="false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             <span class="pf-mobile-menu-toggle__label">Menu</span>
@@ -1778,6 +1781,13 @@ export function buildPreviewSrcDoc(
     useDarkPalette ? 'data-theme="dark"' : '',
     showRegions ? 'data-pf-regions="true"' : '',
     directEdit ? 'data-pf-edit="true"' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const bodyClasses = [
+    !megaMobile.showWidgetsOnMobile ? 'pf-mobile-hide-widgets' : '',
+    !megaMobile.showPromoCardsOnMobile ? 'pf-mobile-hide-promos' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -2190,17 +2200,6 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       .pf-brand-tagline {
         display: none;
       }
-    }
-
-    .pf-nav-shell {
-      display: flex;
-      align-items: center;
-    }
-
-    .pf-mobile-menu-toggle,
-    .pf-mobile-overlay-header,
-    .pf-mobile-overlay-footer {
-      display: none;
     }
 
     .pf-nav {
@@ -3242,6 +3241,13 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       padding: 1.5rem max(1.5rem, calc((100% - var(--wp-container)) / 2));
     }
 
+    /* Desktop-only: hide mobile overlay chrome */
+    .pf-mobile-menu-toggle,
+    .pf-mobile-overlay-header,
+    .pf-mobile-overlay-footer {
+      display: none;
+    }
+
     @media (min-width: ${megaMobile.mobileBreakpointPx}px) and (hover: hover) and (pointer: fine) {
       .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"]:hover .pf-mega-panel,
       .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"]:focus-within .pf-mega-panel {
@@ -3250,7 +3256,15 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
         pointer-events: auto;
         transform: translateY(0);
       }
+      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"]:hover .pf-dropdown-panel,
+      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"]:focus-within .pf-dropdown-panel {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translateY(0);
+      }
     }
+
     .pf-nav-item--has-mega.is-mega-open .pf-mega-panel,
     .pf-nav-item--has-mega.is-mega-pinned .pf-mega-panel {
       opacity: 1;
@@ -3278,15 +3292,6 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       pointer-events: none;
       transform: translateY(6px);
       transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
-    }
-    @media (min-width: ${megaMobile.mobileBreakpointPx}px) and (hover: hover) and (pointer: fine) {
-      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"]:hover .pf-dropdown-panel,
-      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"]:focus-within .pf-dropdown-panel {
-        opacity: 1;
-        visibility: visible;
-        pointer-events: auto;
-        transform: translateY(0);
-      }
     }
     .pf-nav-item--has-dropdown.is-mega-open .pf-dropdown-panel {
       opacity: 1;
@@ -3525,43 +3530,40 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       color: var(--wp-primary);
     }
 
-    /* Responsive Full-Screen Mobile Menu Overlay (Below ${megaMobile.mobileBreakpointPx}px) */
-    @media (max-width: ${mobileBreakpointMax}px) {
-      .pf-header-inner,
-      .pf-header-inner--zones3 {
-        display: flex;
-        flex-wrap: nowrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-        height: var(--wp-header-height-mobile);
+    @media (max-width: 820px) {
+      .pf-hero-grid, .pf-features-grid, .pf-contact-grid { grid-template-columns: 1fr; }
+      .bc-grid, .wc-grid, .ld-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pf-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pf-header-inner--zones3 { display: flex; flex-wrap: wrap; justify-content: space-between; }
+      .pf-mega-panel-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .pf-header-inner {
+        flex-wrap: wrap;
+        padding: 0.45rem 0;
+        row-gap: 0.5rem;
+        height: auto;
         min-height: var(--wp-header-height-mobile);
-        padding: 0.35rem 0;
       }
       .pf-header.is-scrolled[data-scroll-behavior="shrink"] .pf-header-inner {
-        height: var(--wp-header-shrink-height-mobile);
+        height: auto;
         min-height: var(--wp-header-shrink-height-mobile);
+        padding: 0.3rem 0;
       }
       .pf-header-inner--center {
-        flex-direction: row;
-        justify-content: space-between;
+        flex-direction: column;
       }
       .pf-header-zone {
-        flex-wrap: nowrap;
-        gap: 0.5rem;
+        width: 100%;
+        justify-content: flex-start;
       }
-      .pf-header-zone--center {
-        margin-left: auto;
+      .pf-header-inner--center .pf-header-zone {
+        justify-content: center;
       }
-      .pf-header-zone--right {
-        flex-shrink: 0;
-      }
-      .pf-header-search-inline,
-      .pf-header-social,
-      .pf-header-contact {
-        display: none;
-      }
+    }
 
+    @media (max-width: ${megaMobile.mobileBreakpointPx - 1}px) {
       .pf-mobile-menu-toggle {
         display: inline-flex;
         align-items: center;
@@ -3569,13 +3571,12 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
         gap: 0.4rem;
         min-width: 44px;
         min-height: 44px;
-        padding: 0.45rem 0.75rem;
+        padding: 0.45rem 0.8rem;
         border: 1px solid var(--wp-border);
         border-radius: var(--wp-radius-sm);
         background: var(--wp-surface);
         color: var(--wp-ink);
-        font-family: var(--wp-font-body);
-        font-size: 0.8125rem;
+        font-size: 0.875rem;
         font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
@@ -3632,7 +3633,7 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
         justify-content: space-between;
         gap: 1rem;
         min-height: 60px;
-        padding: 0.75rem 1.25rem;
+        padding: 0.85rem 1.75rem;
         border-bottom: 1px solid var(--wp-border);
         background: var(--wp-surface);
         flex-shrink: 0;
@@ -3668,9 +3669,10 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
 
       .pf-nav-list {
         flex: 1 1 auto;
+        width: 100%;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
-        padding: 0.5rem 1.25rem 1.75rem;
+        padding: 0.5rem 1.75rem 2rem;
         display: flex;
         flex-direction: column;
         align-items: stretch;
@@ -3682,6 +3684,9 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       .pf-nav-item--has-mega,
       .pf-nav-item--has-dropdown {
         position: static;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
         width: 100%;
         border-bottom: 1px solid var(--wp-border);
       }
@@ -3759,17 +3764,25 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
 
       .pf-mega-panel-inner {
         width: 100%;
-        display: flex;
-        flex-direction: column;
-        gap: 0.95rem;
-        padding: 0.85rem;
+        max-width: none;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+        align-items: start;
+        padding: 1rem;
         border: 1px solid var(--wp-border);
         border-radius: var(--wp-radius-sm);
         background: var(--wp-bg);
         box-shadow: none;
       }
+      .pf-mega-panel-inner > .pf-mega-col {
+        min-width: 0;
+      }
+      .pf-mega-panel-inner > .pf-mega-col:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
       .pf-mega-panel--full .pf-mega-panel-inner {
-        padding: 0.85rem;
+        padding: 1rem;
         border: 1px solid var(--wp-border);
         border-radius: var(--wp-radius-sm);
       }
@@ -3796,8 +3809,8 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       .pf-mobile-overlay-footer {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.5rem;
-        padding: 0.85rem 1.25rem;
+        gap: 0.65rem;
+        padding: 0.9rem 1.75rem;
         border-top: 1px solid var(--wp-border);
         background: var(--wp-surface);
         flex-shrink: 0;
@@ -3834,14 +3847,32 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       }
     }
 
-    @media (max-width: 820px) {
-      .pf-hero-grid, .pf-features-grid, .pf-contact-grid { grid-template-columns: 1fr; }
-      .bc-grid, .wc-grid, .ld-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .pf-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: ${Math.min(639, Math.max(320, megaMobile.mobileBreakpointPx - 1))}px) {
+      .pf-mobile-overlay-header {
+        padding: 0.75rem 1.25rem;
+      }
+      .pf-nav-list {
+        padding: 0.5rem 1.25rem 1.75rem;
+      }
+      .pf-mobile-overlay-footer {
+        padding: 0.85rem 1.25rem;
+      }
+      .pf-mega-panel-inner,
+      .pf-mega-panel--full .pf-mega-panel-inner {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.85rem;
+        padding: 0.85rem;
+      }
+    }
+
+    @media (hover: none), (pointer: coarse) {
+      .pf-mega-caret {
+        min-width: 44px;
+        min-height: 44px;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .pf-nav,
       .pf-mega-panel,
       .pf-dropdown-panel,
       .pf-mega-caret {
@@ -3851,13 +3882,11 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
 
     @media (max-width: 520px) {
       .bc-grid, .wc-grid, .ld-grid, .pf-footer-grid { grid-template-columns: 1fr; }
-      .pf-mobile-menu-toggle__label { display: none; }
-      .pf-header-zone--right .pf-header-util { display: none; }
     }
   </style>
   <style id="pf-live-custom-css">${customCss}</style>
 </head>
-<body id="preview-top" data-pf-page="${page}" data-pf-mobile-breakpoint="${megaMobile.mobileBreakpointPx}"${previewBodyClasses.length > 0 ? ` class="${previewBodyClasses.join(' ')}"` : ''}>
+<body id="preview-top" data-pf-page="${page}" data-pf-mobile-breakpoint="${megaMobile.mobileBreakpointPx}"${bodyClasses ? ` class="${bodyClasses}"` : ''}>
   <header class="pf-header" data-scroll-behavior="${headerCfg.scrollBehavior}" data-hide-announcement="${headerCfg.hideOnScroll.announcementBar ? 'true' : 'false'}" data-hide-rows="${headerCfg.hideOnScroll.secondaryRows ? 'true' : 'false'}" data-hide-utilities="${headerCfg.hideOnScroll.utilities ? 'true' : 'false'}" data-hide-logo="${headerCfg.hideOnScroll.logo ? 'true' : 'false'}">
     ${
       bp.chrome.showAnnouncementBar
@@ -3916,7 +3945,7 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       }
     </div>
   </footer>
-  ${safeBridgeToken ? buildPreviewRuntimeScript(safeBridgeToken, slideImages, ss.aspectRatio, megaMobile.mobileBreakpointPx) : ''}
+  ${safeBridgeToken ? buildPreviewRuntimeScript(safeBridgeToken, slideImages, ss.aspectRatio) : ''}
 </body>
 </html>`;
 }

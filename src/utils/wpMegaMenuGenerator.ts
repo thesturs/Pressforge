@@ -894,7 +894,7 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 		justify-content: space-between;
 		gap: 1rem;
 		min-height: 60px;
-		padding: 0.75rem 1.25rem;
+		padding: 0.85rem 1.75rem;
 		border-bottom: 1px solid var(--wp-border, #e2e8f0);
 		background: var(--wp-surface, #ffffff);
 		flex-shrink: 0;
@@ -923,9 +923,10 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 	}
 	.pf-mobile-overlay-body {
 		flex: 1 1 auto;
+		width: 100%%;
 		overflow-y: auto;
 		-webkit-overflow-scrolling: touch;
-		padding: 0.5rem 1.25rem 2rem;
+		padding: 0.5rem 1.75rem 2rem;
 	}
 	.primary-navigation > .pf-mobile-overlay-body > ul,
 	.primary-navigation > ul {
@@ -937,6 +938,9 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 	}
 	.primary-navigation li.menu-item,
 	.primary-navigation > .pf-mobile-overlay-body > ul > li {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
 		width: 100%%;
 		border-bottom: 1px solid var(--wp-border, #e2e8f0);
 	}
@@ -1003,12 +1007,22 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 	.pf-nav-item--has-dropdown.is-mega-open > .pf-nav-dropdown {
 		display: block;
 	}
-	.pf-mega-panel__inner--with-promo,
+	.pf-mega-panel__inner--with-promo {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
+	}
 	.pf-mega-grid--cols-2,
 	.pf-mega-grid--cols-3,
 	.pf-mega-grid--cols-4 {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0.95rem;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1rem;
+		align-items: start;
+	}
+	.pf-mega-grid > li {
+		min-width: 0;
+	}
+	.pf-mega-grid > li:last-child:nth-child(odd) {
+		grid-column: 1 / -1;
 	}
 	.pf-mega-col,
 	.pf-mega-item {
@@ -1028,6 +1042,55 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 	.pf-mega-widget-slot {
 		padding: 0.75rem;
 	}
+	.primary-navigation .sub-menu {
+		list-style: none;
+		margin: 0 0 0.75rem;
+		padding: 0.25rem 0 0.25rem 1rem;
+		border-left: 2px solid var(--wp-border, #e2e8f0);
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	.primary-navigation .sub-menu a {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0.35rem 0;
+		font-size: 0.9375rem;
+		font-weight: 500;
+		color: var(--wp-ink, #0f172a);
+	}
+	.pf-mobile-overlay-footer {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.65rem;
+		padding: 0.9rem 1.75rem;
+		border-top: 1px solid var(--wp-border, #e2e8f0);
+		background: var(--wp-surface, #ffffff);
+		flex-shrink: 0;
+	}
+	.pf-mobile-overlay-action {
+		flex: 1 1 130px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		padding: 0.55rem 0.9rem;
+		border: 1px solid var(--wp-border, #e2e8f0);
+		border-radius: var(--wp-radius-sm, 8px);
+		background: var(--wp-bg, #f8fafc);
+		color: var(--wp-ink, #0f172a);
+		font-family: var(--wp-font-body, inherit);
+		font-size: 0.875rem;
+		font-weight: 600;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.pf-mobile-overlay-action:hover,
+	.pf-mobile-overlay-action:focus-visible {
+		border-color: var(--wp-primary, #1d4ed8);
+		color: var(--wp-primary, #1d4ed8);
+	}
 	.pf-hide-mobile {
 		display: none !important;
 	}
@@ -1039,9 +1102,48 @@ if ( ! function_exists( '${fn}_enqueue_mega_menu_responsive_css' ) ) {
 		display: none !important;
 	}
 }
+@media (max-width: %3$dpx) {
+	.pf-mobile-overlay-header {
+		padding: 0.75rem 1.25rem;
+	}
+	.pf-mobile-overlay-body {
+		padding: 0.5rem 1.25rem 1.75rem;
+	}
+	.pf-mobile-overlay-footer {
+		padding: 0.85rem 1.25rem;
+	}
+	.pf-mega-grid--cols-2,
+	.pf-mega-grid--cols-3,
+	.pf-mega-grid--cols-4 {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.85rem;
+	}
+}
+@media (max-width: 520px) {
+	.pf-mobile-menu-toggle__label {
+		display: none;
+	}
+}
+@media (hover: none), (pointer: coarse) {
+	.pf-mega-toggle {
+		min-width: 44px;
+		min-height: 44px;
+		width: 44px;
+		height: 44px;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.primary-navigation,
+	.pf-mega-panel,
+	.pf-nav-dropdown,
+	.pf-mega-toggle {
+		transition: none !important;
+	}
+}
 ',
 			$bp_px,
-			$max_px
+			$max_px,
+			min( 639, max( 320, $max_px ) )
 		);
 
 		wp_add_inline_style( '${slug}-style', $css );
@@ -1145,7 +1247,8 @@ export function generateWpMegaMenuCss(): string {
 }
 
 /* Desktop-only overlay chrome hidden above mobile breakpoint */
-.pf-mobile-overlay-header {
+.pf-mobile-overlay-header,
+.pf-mobile-overlay-footer {
   display: none;
 }
 
@@ -1477,14 +1580,23 @@ export function generateWpMegaMenuJs(): string {
       if (!toggleBtn) {
         return;
       }
-      toggleBtn.addEventListener('click', function (event) {
+      var toggleAccordion = function (event) {
         event.preventDefault();
         event.stopPropagation();
         var isOpen = item.classList.contains('is-mega-open');
         closeAllMega(item);
         item.classList.toggle('is-mega-open', !isOpen);
         toggleBtn.setAttribute('aria-expanded', String(!isOpen));
-      });
+      };
+      toggleBtn.addEventListener('click', toggleAccordion);
+
+      var parentLink = item.querySelector(':scope > .pf-nav-item__bar > .pf-nav-item__link');
+      if (parentLink) {
+        var rawHref = (parentLink.getAttribute('href') || '').trim();
+        if (rawHref === '' || rawHref === '#') {
+          parentLink.addEventListener('click', toggleAccordion);
+        }
+      }
     });
 
     document.addEventListener('click', function (event) {

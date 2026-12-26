@@ -336,9 +336,28 @@ export interface ManagedPluginEntry {
   isCoreSuite?: boolean;
 }
 
+export type ThemeUpdaterSourceMode =
+  | 'github'
+  | 'google-drive'
+  | 'github-and-drive'
+  | 'json-manifest';
+
+export type ThemeUpdaterPrimarySource = 'github' | 'google-drive';
+
+export interface ThemeUpdaterConfig {
+  enabled: boolean;
+  sourceMode: ThemeUpdaterSourceMode;
+  githubRepoUrl: string;
+  githubBranch: string;
+  googleDriveFolderUrl: string;
+  manifestUrl: string;
+  primarySource: ThemeUpdaterPrimarySource;
+}
+
 export interface PluginInstallerConfig {
   enabled: boolean;
   plugins: ManagedPluginEntry[];
+  themeUpdater?: ThemeUpdaterConfig;
 }
 
 export interface BundledPluginZipAsset {
@@ -552,6 +571,7 @@ export interface WordPressThemeBlueprint {
   footerTagline: string;
   customCss: string;
   plugins: PluginCompatConfig;
+  themeUpdater?: ThemeUpdaterConfig;
   ecosystem: EcosystemCompatConfig;
   updatedAt: string;
 }

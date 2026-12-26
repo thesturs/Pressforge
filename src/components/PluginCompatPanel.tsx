@@ -11,6 +11,7 @@ import {
   resolveSeoConfig,
 } from '../utils/sanitizers';
 import { resolveEffectiveMegaMenu } from '../utils/megaMenu';
+import { getThemeUpdaterResolvedDetails } from '../utils/wpThemeUpdaterGenerator';
 
 interface PluginCompatPanelProps {
   blueprint: WordPressThemeBlueprint;
@@ -58,6 +59,7 @@ export function PluginCompatPanel({
     const check = normalizePluginPackageUrl(p.sourceUrl);
     return check.valid && Boolean(check.normalizedUrl);
   }).length;
+  const updaterDetails = getThemeUpdaterResolvedDetails(blueprint);
 
   const activeHeaderRows = [
     k.headerRows.topRowEnabled ? 'Top' : null,
@@ -240,6 +242,22 @@ export function PluginCompatPanel({
       targetFile: 'inc/plugin-installer.php',
       actionLabel: 'Inspect PHP',
       summary: `Displays a dismissible WordPress Admin notice and embeds Step 1 inside Appearance -> Theme Setup with one-click Install & Activate buttons (and Install & Activate All) for ${activeInstallerPlugins.map((p) => p.name).join(', ') || 'your configured plugins'}, complete with GitHub folder normalization and capability/nonce verification.`,
+    },
+    {
+      name: 'Native WordPress Theme Auto-Updater',
+      enabled: updaterDetails.isActive,
+      supportKey: updaterDetails.isActive
+        ? `inc/theme-updater.php (${updaterDetails.sourceMode})`
+        : 'Disabled (configure in Plugins & Features)',
+      binding: updaterDetails.isActive
+        ? `pre_set_site_transient_update_themes · ${updaterDetails.summaryLabel}`
+        : 'Dashboard -> Updates & Appearance -> Themes hook',
+      cssScope: 'Update URI in style.css + Appearance -> Theme Setup (Step 4)',
+      targetFile: updaterDetails.isActive ? 'inc/theme-updater.php' : 'inc/theme-setup.php',
+      actionLabel: 'Inspect PHP',
+      summary: updaterDetails.isActive
+        ? `Checks ${updaterDetails.summaryLabel} with 12-hour transient caching, injects native WordPress updates into Dashboard -> Updates and Appearance -> Themes, normalizes extracted ZIP folder names to match the active theme slug, and provides a manual Check for Updates Now card under Appearance -> Theme Setup.`
+        : 'Enable Theme Auto-Updates in Wizard Step 5 or the Sidebar to update exported themes natively from GitHub Releases/Branches, a shared Google Drive folder, both together, or a custom HTTPS JSON manifest.',
     },
   ];
 

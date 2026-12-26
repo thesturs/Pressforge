@@ -36,6 +36,7 @@ import type { MegaMenuConfig } from '../types/theme';
 import { HeaderHeightScrollControls } from './HeaderHeightScrollControls';
 import { KadenceArchitectureControls } from './KadenceArchitectureControls';
 import { PluginInstallerControls } from './PluginInstallerControls';
+import { ThemeUpdaterControls } from './ThemeUpdaterControls';
 import { DefaultStackBar } from './DefaultStackBar';
 import { updateChromeWithWidgetSync } from '../utils/chromeWidgets';
 import {
@@ -1309,6 +1310,13 @@ export function ThemeWizardPanel({
               bundledPluginAssets={bundledPluginAssets}
               onAttachPluginZip={onAttachPluginZip}
               onRemovePluginZip={onRemovePluginZip}
+              idPrefix="wizard"
+            />
+
+            {/* Native WordPress Theme Auto-Updater (GitHub / Google Drive / JSON) */}
+            <ThemeUpdaterControls
+              blueprint={blueprint}
+              onUpdateBlueprint={onUpdateBlueprint}
               idPrefix="wizard"
             />
 
