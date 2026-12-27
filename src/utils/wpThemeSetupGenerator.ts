@@ -1,5 +1,4 @@
 import type { WordPressThemeBlueprint } from '../types/theme';
-import { resolveEffectiveMegaMenu, resolveMegaMenuMobileSettings } from './megaMenu';
 import {
   escapePhpSingleQuoted,
   resolveBrandLogoConfig,
@@ -30,8 +29,6 @@ export function buildThemeSetupPhp(
   const brandLogoCfg = resolveBrandLogoConfig(bp.chrome);
   const k = resolveKadenceConfig(bp.ecosystem);
   const rp = resolveRecentPostsConfig(bp.recentPostsConfig);
-  const mega = resolveEffectiveMegaMenu(bp);
-  const megaMobile = resolveMegaMenuMobileSettings(mega);
 
   return `<?php
 /**
@@ -76,11 +73,6 @@ if ( ! function_exists( '${fn}_get_transferable_theme_mod_schema' ) ) {
 			'${fn}_footer_middle_row'      => array( 'type' => 'bool', 'default' => ${k.footerRows.middleRowEnabled ? 'true' : 'false'} ),
 			'${fn}_footer_bottom_row'      => array( 'type' => 'bool', 'default' => ${k.footerRows.bottomRowEnabled ? 'true' : 'false'} ),
 			'${fn}_footer_tagline'         => array( 'type' => 'text', 'max' => 160, 'default' => '${escapePhpSingleQuoted(bp.footerTagline)}' ),
-			'${fn}_mega_menu_enabled'      => array( 'type' => 'bool', 'default' => ${mega.enabled ? 'true' : 'false'} ),
-			'${fn}_mega_menu_trigger'      => array( 'type' => 'enum', 'values' => array( 'hover-click', 'click' ), 'default' => '${mega.triggerMode}' ),
-			'${fn}_mega_mobile_breakpoint' => array( 'type' => 'int', 'min' => 600, 'max' => 1280, 'default' => ${megaMobile.mobileBreakpointPx} ),
-			'${fn}_mega_mobile_widgets'    => array( 'type' => 'bool', 'default' => ${megaMobile.showWidgetsOnMobile ? 'true' : 'false'} ),
-			'${fn}_mega_mobile_promos'     => array( 'type' => 'bool', 'default' => ${megaMobile.showPromoCardsOnMobile ? 'true' : 'false'} ),
 		);
 	}
 }
@@ -115,6 +107,7 @@ if ( ! function_exists( '${fn}_render_theme_setup_page' ) ) {
 			: array(
 				'pages_ready'   => false,
 				'menus_ready'   => false,
+				'header_ready'  => false,
 				'hero_ready'    => false,
 				'footer_ready'  => false,
 				'posts_ready'   => false,
@@ -196,7 +189,7 @@ if ( ! function_exists( '${fn}_render_theme_setup_page' ) ) {
 							<?php esc_html_e( 'Step 2 — Starter Pages, Menus & Widgets', '${slug}' ); ?>
 						</h2>
 						<p style="margin:0;color:#475569;font-size:13px;">
-							<?php esc_html_e( 'Fresh sites are seeded automatically on activation. Run this button anytime to populate any missing starter pages, navigation menus, empty Hero/Footer widget areas, or sample blog posts without overwriting existing content.', '${slug}' ); ?>
+							<?php esc_html_e( 'Both the header and footer are 100% widget-driven and seeded automatically on activation. Run this button anytime to populate any empty Header Zones, Hero area, Footer Columns (including dynamic copyright & date shortcodes), starter pages, or sample posts without overwriting existing content.', '${slug}' ); ?>
 						</p>
 					</div>
 					<button type="button" id="${fn}-run-starter-btn" class="button button-primary">
@@ -214,9 +207,15 @@ if ( ! function_exists( '${fn}_render_theme_setup_page' ) ) {
 						</strong>
 					</li>
 					<li style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #F1F5F9;font-size:13px;">
-						<span><?php esc_html_e( 'Primary Mega Menu (Auto-Built from Current Pages) & Footer Navigation', '${slug}' ); ?></span>
+						<span><?php esc_html_e( 'Primary & Footer Navigation Menus (Native WordPress Fallback)', '${slug}' ); ?></span>
 						<strong class="pf-st-flag" data-key="menus_ready" style="color:<?php echo ! empty( $starter_status['menus_ready'] ) ? '#059669' : '#64748B'; ?>;">
 							<?php echo ! empty( $starter_status['menus_ready'] ) ? '&#10003; ' . esc_html__( 'Assigned', '${slug}' ) : esc_html__( 'Pending', '${slug}' ); ?>
+						</strong>
+					</li>
+					<li style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #F1F5F9;font-size:13px;">
+						<span><?php esc_html_e( 'Header Widget Zones (header-left, header-center, header-right)', '${slug}' ); ?></span>
+						<strong class="pf-st-flag" data-key="header_ready" style="color:<?php echo ! empty( $starter_status['header_ready'] ) ? '#059669' : '#64748B'; ?>;">
+							<?php echo ! empty( $starter_status['header_ready'] ) ? '&#10003; ' . esc_html__( 'Populated', '${slug}' ) : esc_html__( 'Empty', '${slug}' ); ?>
 						</strong>
 					</li>
 					<li style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #F1F5F9;font-size:13px;">
@@ -226,7 +225,7 @@ if ( ! function_exists( '${fn}_render_theme_setup_page' ) ) {
 						</strong>
 					</li>
 					<li style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #F1F5F9;font-size:13px;">
-						<span><?php esc_html_e( 'Footer Widget Columns (footer-1 .. footer-N)', '${slug}' ); ?></span>
+						<span><?php esc_html_e( 'Footer Widget Columns (footer-1 .. footer-N, incl. Dynamic Copyright & Date)', '${slug}' ); ?></span>
 						<strong class="pf-st-flag" data-key="footer_ready" style="color:<?php echo ! empty( $starter_status['footer_ready'] ) ? '#059669' : '#64748B'; ?>;">
 							<?php echo ! empty( $starter_status['footer_ready'] ) ? '&#10003; ' . esc_html__( 'Populated', '${slug}' ) : esc_html__( 'Empty', '${slug}' ); ?>
 						</strong>
@@ -246,7 +245,7 @@ if ( ! function_exists( '${fn}_render_theme_setup_page' ) ) {
 					<?php esc_html_e( 'Step 3 — Customize & Transfer Settings', '${slug}' ); ?>
 				</h2>
 				<p style="margin:0 0 14px;color:#475569;font-size:13px;">
-					<?php esc_html_e( 'All theme controls are consolidated under Appearance -> Customize -> Theme Options. You can also export or import your Customizer settings across staging and production sites.', '${slug}' ); ?>
+					<?php esc_html_e( 'All theme controls are consolidated under Appearance -> Customize -> Theme Options. Manage header & footer widget blocks under Appearance -> Widgets and navigation links under Appearance -> Menus.', '${slug}' ); ?>
 				</p>
 
 				<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;">
@@ -257,10 +256,10 @@ if ( ! function_exists( '${fn}_render_theme_setup_page' ) ) {
 						<?php esc_html_e( 'Upload Site Logo', '${slug}' ); ?>
 					</a>
 					<a class="button button-secondary" href="<?php echo esc_url( $widgets_url ); ?>">
-						<?php esc_html_e( 'Edit Widgets & Mega Menu Areas', '${slug}' ); ?>
+						<?php esc_html_e( 'Edit Header & Footer Widget Blocks', '${slug}' ); ?>
 					</a>
 					<a class="button button-secondary" href="<?php echo esc_url( $menus_url ); ?>">
-						<?php esc_html_e( 'Edit Mega Menu (Appearance -> Menus)', '${slug}' ); ?>
+						<?php esc_html_e( 'Edit Native Menus (Appearance -> Menus)', '${slug}' ); ?>
 					</a>
 				</div>
 

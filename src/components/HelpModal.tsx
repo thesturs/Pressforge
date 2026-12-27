@@ -55,16 +55,16 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
               1. Standard WordPress <code className="font-mono text-xs">front-page.php</code> &amp; Unified Site Styling
             </h3>
             <p>
-              Every exported theme ships in <strong>Hybrid PHP mode</strong> by default (with <code className="font-mono text-xs">theme.json</code> v3 active and FSE block templates off) so WordPress actively loads <strong>front-page.php</strong> for the Homepage. Only <code className="font-mono text-xs">front-page.php</code> displays the full-width <strong>Homepage Hero Slider</strong> region—powered by the <strong>Appearance &rarr; Widgets &rarr; Homepage Full-Width Hero Slider</strong> (<code className="font-mono text-xs">homepage-hero</code>) widget area with automatic <strong>SlideStudio Pro</strong> fallback—while <strong>Blog</strong>, <strong>Contact Us</strong>, and all standard pages render the identical header, navigation, footer, and clean unified <strong>Page Title Band</strong>.
+              Every exported theme ships in <strong>Hybrid PHP mode</strong> with the <strong>Full-Width Hero Slider</strong> layout set as the default so WordPress loads <strong>front-page.php</strong> for the Homepage. Only <code className="font-mono text-xs">front-page.php</code> displays the edge-to-edge full-width <strong>SlideStudio Pro</strong> hero slider placeholder stage—automatically handing off to any slider block placed in <strong>Appearance &rarr; Widgets &rarr; Homepage Full-Width Hero Slider</strong> (<code className="font-mono text-xs">homepage-hero</code>) or live <code className="font-mono text-xs">[slidestudio_pro id=&quot;hero&quot;]</code> output once SlideStudio Pro is activated—while <strong>Blog</strong>, <strong>Contact Us</strong>, and all standard pages render the identical header, navigation, footer, and clean unified <strong>Page Title Band</strong>.
             </p>
           </section>
 
           <section>
             <h3 className="font-display text-sm font-semibold text-slate-900 mb-1.5">
-              2. Unified <code className="font-mono text-xs">Appearance &rarr; Theme Setup</code> &amp; Consolidated Customizer
+              2. 100% Widget-Driven Header &amp; Footer + Dynamic Copyright Shortcodes
             </h3>
             <p>
-              Every exported theme ships with a 3-step <strong>Appearance &rarr; Theme Setup</strong> launch screen (<code className="font-mono text-xs">inc/theme-setup.php</code>) combining one-click companion plugin installation, non-destructive starter pages/menus/widgets/posts seeding (auto-seeded on fresh installs plus an on-demand button), and allowlisted JSON settings export/import. All theme controls live cleanly under one top-level <strong>Theme Options</strong> Customizer panel.
+              Both <code className="font-mono text-xs">header.php</code> and <code className="font-mono text-xs">footer.php</code> render strictly through registered WordPress widget areas (<code className="font-mono text-xs">header-top-row</code>, <code className="font-mono text-xs">header-left</code>, <code className="font-mono text-xs">header-center</code>, <code className="font-mono text-xs">header-right</code>, <code className="font-mono text-xs">header-bottom-row</code>, <code className="font-mono text-xs">footer-top-row</code>, and <code className="font-mono text-xs">footer-1..footer-N</code>) with zero hardcoded template fallback HTML. Default header and footer widgets—including a <strong>Dynamic Copyright &amp; Date</strong> Block widget inside Footer Column 1 using <code className="font-mono text-xs">[pf_year]</code>, <code className="font-mono text-xs">[pf_date]</code>, <code className="font-mono text-xs">[pf_site_name]</code>, and <code className="font-mono text-xs">[pf_copyright]</code>—are automatically seeded into empty zones on theme activation and can be re-seeded anytime from <strong>Appearance &rarr; Theme Setup</strong>.
             </p>
           </section>
 
@@ -79,10 +79,10 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
 
           <section>
             <h3 className="font-display text-sm font-semibold text-slate-900 mb-1.5">
-              4. WordPress-Style Mega Menu Builder, Monogram Logo &amp; Export ZIP
+              4. Native WordPress Navigation, Preview-Free Widgets &amp; Export ZIP
             </h3>
             <p>
-              Multi-column <strong>Mega Menus</strong> are automatically enabled and built from your current site pages (<strong>Home</strong>, <strong>Blog</strong>, <strong>Shop</strong>, <strong>Courses</strong>, <strong>Contact Us</strong>). Drag, indent, or add pages, custom links, icons, badges, featured images, promo cards, and live embedded widgets in <strong>Wizard Step 4</strong> or <strong>CSS &amp; Tokens &rarr; WordPress Mega Menu Builder</strong>—and keep editing them natively inside WordPress <strong>Appearance &rarr; Menus</strong> and <strong>Appearance &rarr; Widgets</strong> (<code className="font-mono text-xs">mega-menu-1..4</code>). Pair with the rounded <strong>Monogram Logo Placeholder</strong> (or styled <strong>Text Only</strong> fallback) and fixed scroll-reactive header heights, then click <strong>Export Theme ZIP</strong>.
+              On theme activation, <strong>Header Right Zone</strong> (<code className="font-mono text-xs">header-right</code>) is seeded with a <code className="font-mono text-xs">[pf_primary_nav]</code> Block widget that renders clean native WordPress navigation (<code className="font-mono text-xs">wp_nav_menu</code>) with standard multi-level dropdowns and a responsive mobile drawer on the live site, while displaying a compact placeholder inside <strong>Appearance &rarr; Widgets</strong> so the Widgets editor stays uncluttered. Manage links under <strong>Appearance &rarr; Menus</strong> and download a ready-to-upload theme archive anytime with <strong>Export Theme ZIP</strong>.
             </p>
           </section>
         </div>

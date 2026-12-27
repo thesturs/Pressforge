@@ -280,7 +280,7 @@ export function KadenceArchitectureControls({
                 onChange={(e) => patchFooterRow('topRowEnabled', e.target.checked)}
                 className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
               />
-              <span>Top Row</span>
+              <span>Top Row (Widget Zone)</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer min-h-[28px]">
               <input
@@ -289,16 +289,7 @@ export function KadenceArchitectureControls({
                 onChange={(e) => patchFooterRow('middleRowEnabled', e.target.checked)}
                 className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
               />
-              <span>Middle Row</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer min-h-[28px]">
-              <input
-                type="checkbox"
-                checked={k.footerRows.bottomRowEnabled}
-                onChange={(e) => patchFooterRow('bottomRowEnabled', e.target.checked)}
-                className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
-              />
-              <span>Bottom Row</span>
+              <span>Footer Columns (Incl. Copyright Widget)</span>
             </label>
           </fieldset>
         </div>

@@ -8,7 +8,6 @@ import {
   resolveThemeUpdaterConfig,
   sanitizeStudioDefaultStack,
 } from './sanitizers';
-import { resolveEffectiveMegaMenu } from './megaMenu';
 import { DEFAULT_THEME_BLUEPRINT } from './themePresets';
 
 export const DEFAULT_STACK_STORAGE_KEY = 'pressforge_studio_default_stack_v1';
@@ -54,9 +53,8 @@ export function extractDefaultStackFromBlueprint(
         showAnnouncementBar: bp.chrome.showAnnouncementBar,
         showHeaderSearch: bp.chrome.showHeaderSearch,
         showHeaderCart: bp.chrome.showHeaderCart,
+        showHeaderDarkToggle: Boolean(bp.chrome.showHeaderDarkToggle),
         showFooterNewsletter: bp.chrome.showFooterNewsletter,
-        megaMenuEnabled: resolveEffectiveMegaMenu(bp).enabled,
-        megaMenuTriggerMode: resolveEffectiveMegaMenu(bp).triggerMode,
       },
       kadence: {
         ...DEFAULT_KADENCE_CONFIG,
@@ -99,12 +97,8 @@ export function applyDefaultStackToBlueprint(
       showAnnouncementBar: clean.chromeDefaults.showAnnouncementBar,
       showHeaderSearch: clean.chromeDefaults.showHeaderSearch,
       showHeaderCart: clean.chromeDefaults.showHeaderCart,
+      showHeaderDarkToggle: Boolean(clean.chromeDefaults.showHeaderDarkToggle),
       showFooterNewsletter: clean.chromeDefaults.showFooterNewsletter,
-    },
-    megaMenu: {
-      ...resolveEffectiveMegaMenu(bp),
-      enabled: clean.chromeDefaults.megaMenuEnabled ?? true,
-      triggerMode: clean.chromeDefaults.megaMenuTriggerMode ?? 'hover-click',
     },
     recentPostsConfig: { ...clean.recentPostsConfig },
     plugins: {

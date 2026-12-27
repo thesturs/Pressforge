@@ -8,6 +8,8 @@ import type {
   WordPressThemeBlueprint,
 } from '../types/theme';
 import {
+  buildCopyrightShortcodeTemplate,
+  evaluateDynamicWidgetShortcodes,
   resolveEffectiveFooterWidgets,
   resolveEffectiveHeaderWidgets,
   sanitizeWidgetUrl,
@@ -24,14 +26,6 @@ import {
 } from './sanitizers';
 import { buildKadencePaletteCssVars } from './kadencePalette';
 import { buildGoogleFontsCssUrl, getFontFallbackStack } from './typographyPairings';
-import {
-  buildMegaMenuTree,
-  getMegaMenuIconSvg,
-  resolveEffectiveMegaMenu,
-  resolveMegaMenuMobileSettings,
-  sanitizeMegaMenuUrl,
-  type MegaMenuTreeNode,
-} from './megaMenu';
 
 const PREVIEW_IMAGES = [
   '/src/assets/images/wp_hero_studio_1798144107641.jpg',
@@ -268,117 +262,12 @@ function buildPreviewRuntimeScript(
       forceScrolledPreview = payload.forceScrolledPreview;
       syncHeaderScrollState(Math.round(window.scrollY || 0));
     }
-    if (Object.prototype.hasOwnProperty.call(payload, 'pinnedMegaMenuId')) {
-      syncPinnedMegaMenu(payload.pinnedMegaMenuId || null);
-    }
   }
-
-  var MEGA_HOVER_CLOSE_DELAY_MS = 260;
-  var megaHoverTimers = {};
-  var megaHoverPointerQuery = window.matchMedia
-    ? window.matchMedia('(hover: hover) and (pointer: fine)')
-    : null;
 
   function getMobileBreakpointPx() {
     var bpAttr = document.body.getAttribute('data-pf-mobile-breakpoint');
-    return parseInt(bpAttr, 10) || 1024;
+    return parseInt(bpAttr, 10) || 960;
   }
-
-  function clearMegaHoverTimer(item) {
-    if (!item) return;
-    var key = item.getAttribute('data-pf-mega-item');
-    if (key && megaHoverTimers[key]) {
-      window.clearTimeout(megaHoverTimers[key]);
-      delete megaHoverTimers[key];
-    }
-  }
-
-  function clearAllMegaHoverTimers() {
-    var keys = Object.keys(megaHoverTimers);
-    for (var i = 0; i < keys.length; i++) {
-      window.clearTimeout(megaHoverTimers[keys[i]]);
-      delete megaHoverTimers[keys[i]];
-    }
-  }
-
-  function closeHoverMegaMenus(exceptItem) {
-    var items = document.querySelectorAll('[data-pf-mega-item].is-mega-hover');
-    for (var i = 0; i < items.length; i++) {
-      var item = items[i];
-      if (item === exceptItem) continue;
-      clearMegaHoverTimer(item);
-      item.classList.remove('is-mega-hover');
-      if (!item.classList.contains('is-mega-open') && !item.classList.contains('is-mega-pinned')) {
-        var btn = item.querySelector('[data-pf-action="toggle-mega-menu"]');
-        if (btn) btn.setAttribute('aria-expanded', 'false');
-      }
-    }
-  }
-
-  function canUseMegaHover(item) {
-    if (!item || isEditMode() || isMobileMenuOpen()) return false;
-    if (item.getAttribute('data-pf-mega-trigger') !== 'hover-click') return false;
-    if (window.innerWidth < getMobileBreakpointPx()) return false;
-    if (megaHoverPointerQuery && !megaHoverPointerQuery.matches) return false;
-    return true;
-  }
-
-  function syncPinnedMegaMenu(pinnedId) {
-    clearAllMegaHoverTimers();
-    var items = document.querySelectorAll('[data-pf-mega-item]');
-    for (var i = 0; i < items.length; i++) {
-      var item = items[i];
-      var id = item.getAttribute('data-pf-mega-item');
-      var isMatch = Boolean(pinnedId && id === pinnedId);
-      item.classList.remove('is-mega-hover');
-      item.classList.toggle('is-mega-pinned', isMatch);
-      item.classList.toggle('is-mega-open', isMatch);
-      var btn = item.querySelector('[data-pf-action="toggle-mega-menu"]');
-      if (btn) btn.setAttribute('aria-expanded', isMatch ? 'true' : 'false');
-    }
-  }
-
-  function closeUnpinnedMegaMenus(exceptItem) {
-    clearAllMegaHoverTimers();
-    var items = document.querySelectorAll('[data-pf-mega-item].is-mega-open, [data-pf-mega-item].is-mega-hover');
-    for (var i = 0; i < items.length; i++) {
-      if (items[i] === exceptItem || items[i].classList.contains('is-mega-pinned')) continue;
-      items[i].classList.remove('is-mega-open');
-      items[i].classList.remove('is-mega-hover');
-      var btn = items[i].querySelector('[data-pf-action="toggle-mega-menu"]');
-      if (btn) btn.setAttribute('aria-expanded', 'false');
-    }
-  }
-
-  (function bindMegaHoverIntent() {
-    var items = document.querySelectorAll('[data-pf-mega-item]');
-    for (var i = 0; i < items.length; i++) {
-      (function (item) {
-        var key = item.getAttribute('data-pf-mega-item') || ('mega-' + i);
-        item.addEventListener('mouseenter', function () {
-          if (!canUseMegaHover(item)) return;
-          clearMegaHoverTimer(item);
-          closeHoverMegaMenus(item);
-          closeUnpinnedMegaMenus(item);
-          item.classList.add('is-mega-hover');
-          var btn = item.querySelector('[data-pf-action="toggle-mega-menu"]');
-          if (btn) btn.setAttribute('aria-expanded', 'true');
-        });
-        item.addEventListener('mouseleave', function () {
-          clearMegaHoverTimer(item);
-          if (!canUseMegaHover(item)) return;
-          megaHoverTimers[key] = window.setTimeout(function () {
-            delete megaHoverTimers[key];
-            item.classList.remove('is-mega-hover');
-            if (!item.classList.contains('is-mega-open') && !item.classList.contains('is-mega-pinned')) {
-              var btn = item.querySelector('[data-pf-action="toggle-mega-menu"]');
-              if (btn) btn.setAttribute('aria-expanded', 'false');
-            }
-          }, MEGA_HOVER_CLOSE_DELAY_MS);
-        });
-      })(items[i]);
-    }
-  })();
 
   function isMobileMenuOpen() {
     return document.body.classList.contains('pf-mobile-menu-open');
@@ -408,7 +297,6 @@ function buildPreviewRuntimeScript(
         closeBtn.focus();
       });
     } else if (!nextOpen) {
-      closeUnpinnedMegaMenus(null);
       if (restoreFocus && toggleBtn && typeof toggleBtn.focus === 'function') {
         toggleBtn.focus();
       }
@@ -420,9 +308,7 @@ function buildPreviewRuntimeScript(
       if (isMobileMenuOpen()) {
         ev.preventDefault();
         setMobileOverlayOpen(false, true);
-        return;
       }
-      closeUnpinnedMegaMenus(null);
       return;
     }
     if (ev.key === 'Tab' && isMobileMenuOpen()) {
@@ -450,10 +336,6 @@ function buildPreviewRuntimeScript(
     var bpNum = getMobileBreakpointPx();
     if (window.innerWidth >= bpNum && isMobileMenuOpen()) {
       setMobileOverlayOpen(false, false);
-    }
-    if (window.innerWidth < bpNum) {
-      clearAllMegaHoverTimers();
-      closeHoverMegaMenus(null);
     }
   });
 
@@ -551,29 +433,6 @@ function buildPreviewRuntimeScript(
         }
         return;
       }
-      if (action === 'toggle-mega-menu') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        var megaItem = actionEl.closest('[data-pf-mega-item]');
-        if (megaItem) {
-          clearMegaHoverTimer(megaItem);
-          var willOpen = !megaItem.classList.contains('is-mega-open');
-          closeUnpinnedMegaMenus(megaItem);
-          megaItem.classList.toggle('is-mega-open', willOpen);
-          if (!willOpen) megaItem.classList.remove('is-mega-hover');
-          actionEl.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-        }
-        return;
-      }
-      if (action === 'mega-newsletter-submit') {
-        ev.preventDefault();
-        var status = actionEl.parentElement && actionEl.parentElement.querySelector('.pf-mega-widget-status');
-        if (status) {
-          status.textContent = 'Subscribed (preview)';
-          status.style.display = 'block';
-        }
-        return;
-      }
       if (action === 'slide-prev') {
         ev.preventDefault();
         updateSlide(slideIndex - 1);
@@ -665,27 +524,6 @@ function buildPreviewRuntimeScript(
 
     var navEl = target.closest('[data-pf-nav-page], a[href^="#"]');
     if (navEl && !isEditMode()) {
-      var href = (navEl.getAttribute('href') || '').trim();
-      var isParentToggleLink =
-        navEl.classList.contains('pf-nav-link') &&
-        (href === '' || href === '#') &&
-        navEl.closest('.pf-nav-item--has-mega, .pf-nav-item--has-dropdown');
-      if (isParentToggleLink) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        var megaParent = navEl.closest('[data-pf-mega-item]');
-        if (megaParent) {
-          clearMegaHoverTimer(megaParent);
-          var willOpen = !megaParent.classList.contains('is-mega-open');
-          closeUnpinnedMegaMenus(megaParent);
-          megaParent.classList.toggle('is-mega-open', willOpen);
-          if (!willOpen) megaParent.classList.remove('is-mega-hover');
-          var caretBtn = megaParent.querySelector('[data-pf-action="toggle-mega-menu"]');
-          if (caretBtn) caretBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-        }
-        return;
-      }
-
       if (isMobileMenuOpen()) {
         setMobileOverlayOpen(false, false);
       }
@@ -718,9 +556,6 @@ function buildPreviewRuntimeScript(
           postToHost('NAVIGATE_PAGE', { page: 'home' });
         }
       }
-    }
-    if (!target.closest('[data-pf-mega-item]')) {
-      closeUnpinnedMegaMenus(null);
     }
   });
 
@@ -905,11 +740,54 @@ export function buildPreviewSrcDoc(
 
   const buildFrontPageHeroHtml = () => {
     const heroRegionLabel = ss.enabled
-      ? `front-page.php · homepage-hero Widget Area / SlideStudio Pro [${ss.shortcodeTag}]`
+      ? `front-page.php · SlideStudio Pro Full-Width Placeholder [${ss.shortcodeTag} id="hero"] · homepage-hero`
       : 'front-page.php · homepage-hero Full-Width Widget Area';
 
+    if (bp.layoutStyle === 'full-width-hero-slider') {
+      const placeholderSlotLabel = ss.enabled
+        ? `<span>SlideStudio Pro Placeholder</span><span aria-hidden="true">&middot;</span><code class="pf-hero-slider-code">[${escapeHtml(ss.shortcodeTag)} id=&quot;hero&quot;]</code><span aria-hidden="true">&middot;</span><span>homepage-hero</span>`
+        : `<span>Full-Width Hero Slider Slot</span><span aria-hidden="true">&middot;</span><span>homepage-hero</span>`;
+
+      return `
+    <section class="pf-front-hero-fullwidth pf-front-hero-fullwidth--slider-stage pf-region-outline" data-pf-front-hero="true" data-pf-layout="full-width-hero-slider" aria-label="Homepage Full-Width Hero Slider">
+      ${regionTag(heroRegionLabel)}
+      <div class="pf-hero-slider-stage">
+        <div class="pf-hero-slider-media">
+          <img id="pf-ss-img" src="${heroSrc}" alt="${escapeHtml(bp.hero.headline)} SlideStudio Pro full-width hero slider placeholder" referrerpolicy="no-referrer" />
+          <div class="pf-hero-slider-scrim" aria-hidden="true"></div>
+        </div>
+        <div class="pf-hero-slider-inner">
+          <div class="pf-container pf-hero-slider-content">
+            <div class="pf-hero-slider-placeholder-meta">${placeholderSlotLabel}</div>
+            <div class="pf-eyebrow pf-hero-slider-eyebrow" ${editableAttrs('hero.eyebrow', 'Hero Eyebrow')}>${escapeHtml(bp.hero.eyebrow)}</div>
+            <h1 class="pf-hero-title pf-hero-editorial pf-hero-slider-title" ${editableAttrs('hero.headline', 'Hero Headline')}>${escapeHtml(bp.hero.headline)}</h1>
+            <p class="pf-hero-lead pf-hero-slider-lead" ${editableAttrs('hero.subheadline', 'Hero Subheadline', true)}>${escapeHtml(bp.hero.subheadline)}</p>
+            <div class="pf-actions">
+              <a href="#showcase" class="pf-btn pf-btn-primary" ${editableAttrs('hero.primaryCta', 'Primary CTA')}>${escapeHtml(bp.hero.primaryCta)}</a>
+              <a href="#contact-us" data-pf-nav-page="contact" class="pf-btn pf-hero-slider-btn-secondary" ${editableAttrs('hero.secondaryCta', 'Secondary CTA')}>${escapeHtml(bp.hero.secondaryCta)}</a>
+            </div>
+          </div>
+          <div class="pf-hero-slider-bar">
+            <div class="pf-container pf-hero-slider-bar-inner">
+              <span id="pf-ss-counter" class="ss-counter">Slide 01 / 03 &middot; ${escapeHtml(ss.aspectRatio)}</span>
+              <div class="ss-controls">
+                <button type="button" class="ss-arrow ss-arrow--lg" data-pf-action="slide-prev" aria-label="Previous slide">&lsaquo;</button>
+                <div class="ss-dots">
+                  <button type="button" class="ss-dot active" data-pf-action="slide-dot" data-pf-slide-dot="0" aria-label="Slide 1" aria-current="true"></button>
+                  <button type="button" class="ss-dot" data-pf-action="slide-dot" data-pf-slide-dot="1" aria-label="Slide 2"></button>
+                  <button type="button" class="ss-dot" data-pf-action="slide-dot" data-pf-slide-dot="2" aria-label="Slide 3"></button>
+                </div>
+                <button type="button" class="ss-arrow ss-arrow--lg" data-pf-action="slide-next" aria-label="Next slide">&rsaquo;</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>`;
+    }
+
     return `
-    <section class="pf-section pf-front-hero-fullwidth" data-pf-front-hero="true" aria-label="Homepage Full-Width Hero Slider">
+    <section class="pf-section pf-front-hero-fullwidth" data-pf-front-hero="true" data-pf-layout="${escapeHtml(bp.layoutStyle)}" aria-label="Homepage Full-Width Hero Slider">
       <div class="pf-container">
         <div class="pf-hero-grid">
           <div>
@@ -1354,7 +1232,6 @@ export function buildPreviewSrcDoc(
   }
 
   const headerCfg = resolveHeaderHeightConfig(bp.chrome);
-  const megaMobile = resolveMegaMenuMobileSettings(bp.megaMenu);
   const headerBehaviorCss =
     bp.chrome.headerBehavior === 'sticky'
       ? 'position: sticky; top: 0; z-index: 40; backdrop-filter: blur(8px); background: color-mix(in srgb, var(--wp-bg) 92%, transparent); border-bottom: 1px solid var(--wp-border);'
@@ -1445,218 +1322,16 @@ export function buildPreviewSrcDoc(
       case 'brand':
         return brandHtml;
       case 'nav-menu': {
-        const megaCfg = resolveEffectiveMegaMenu(bp);
-        const megaTree = buildMegaMenuTree(megaCfg.items);
         const navVariantClass = widget.styleVariant === 'underline' ? ' pf-nav--underline' : '';
+        const navLabels =
+          widget.items && widget.items.length > 0 ? widget.items : bp.navItems;
 
-        const renderMegaWidgetBlock = (node: MegaMenuTreeNode): string => {
-          const it = node.item;
-          const wType = it.widgetType || 'none';
-          const heading = escapeHtml(it.widgetHeading || it.label);
-          const copy = escapeHtml(it.widgetText || it.description || '');
-          const btnLabel = escapeHtml(it.widgetButtonLabel || 'Explore');
-          const btnHref = escapeHtml(sanitizeMegaMenuUrl(it.widgetButtonUrl || it.url, '#'));
-          const slotLabel = it.widgetAreaSlot ? it.widgetAreaSlot.replace('mega-menu-', 'Mega Menu Area ') : 'Mega Menu Area 1';
-
-          if (wType === 'search') {
-            return `<div class="pf-mega-widget">
-              <div class="pf-mega-widget-title">${heading}</div>
-              <form class="pf-mega-search-form" onsubmit="return false;">
-                <input type="search" placeholder="${copy || `Search ${escapeHtml(bp.themeName)}...`}" aria-label="${heading}" />
-                <button type="button" class="pf-btn pf-btn-primary">Search</button>
-              </form>
-            </div>`;
-          }
-          if (wType === 'newsletter') {
-            return `<div class="pf-mega-widget">
-              <div class="pf-mega-widget-title">${heading}</div>
-              ${copy ? `<p class="pf-mega-widget-copy">${copy}</p>` : ''}
-              <form class="pf-mega-newsletter-form" onsubmit="return false;">
-                <input type="email" placeholder="you@example.com" aria-label="Email address" />
-                <button type="button" class="pf-btn pf-btn-primary" data-pf-action="mega-newsletter-submit">${btnLabel}</button>
-                <div class="pf-mega-widget-status" role="status" aria-live="polite"></div>
-              </form>
-            </div>`;
-          }
-          if (wType === 'recent-posts') {
-            const posts = bp.recentPostsItems.slice(0, 2);
-            return `<div class="pf-mega-widget">
-              <div class="pf-mega-widget-title">${heading}</div>
-              <div class="pf-mega-recent-list">
-                ${posts
-                  .map(
-                    (post) => `<a href="#blog" data-pf-nav-page="blog" class="pf-mega-recent-item">
-                      <strong>${escapeHtml(post.title)}</strong>
-                      <span>${escapeHtml(post.category)} · ${escapeHtml(post.meta)}</span>
-                    </a>`,
-                  )
-                  .join('')}
-              </div>
-            </div>`;
-          }
-          if (wType === 'promo-card') {
-            const imgSrc =
-              it.featuredImage?.imageUrl && /^https:\/\//i.test(it.featuredImage.imageUrl)
-                ? escapeHtml(it.featuredImage.imageUrl)
-                : PREVIEW_IMAGES[(it.featuredImage?.imageIndex ?? 0) % PREVIEW_IMAGES.length];
-            return `<div class="pf-mega-widget pf-mega-widget--promo">
-              <div class="pf-mega-promo-media"><img src="${imgSrc}" alt="${heading}" referrerpolicy="no-referrer" /></div>
-              <div class="pf-mega-widget-title">${heading}</div>
-              ${copy ? `<p class="pf-mega-widget-copy">${copy}</p>` : ''}
-              <a href="${btnHref}" class="pf-mega-cta-link">${btnLabel} &rarr;</a>
-            </div>`;
-          }
-          if (wType === 'contact-info') {
-            const studioEmail = `hello@${bp.slug || 'studio'}.com`;
-            return `<div class="pf-mega-widget">
-              <div class="pf-mega-widget-title">${heading}</div>
-              ${copy ? `<p class="pf-mega-widget-copy">${copy}</p>` : ''}
-              <a href="mailto:${escapeHtml(studioEmail)}" class="pf-mega-cta-link">${escapeHtml(studioEmail)}</a>
-            </div>`;
-          }
-          if (wType === 'wp-widget-area') {
-            return `<div class="pf-mega-widget pf-mega-widget--wparea">
-              <div class="pf-mega-widget-kicker">${escapeHtml(slotLabel)}</div>
-              <div class="pf-mega-widget-title">${heading}</div>
-              <p class="pf-mega-widget-copy">${copy || 'Renders any Gutenberg Block or WordPress Widget assigned in Appearance → Widgets.'}</p>
-            </div>`;
-          }
-          return `<div class="pf-mega-widget">
-            <div class="pf-mega-widget-title">${heading}</div>
-            ${copy ? `<p class="pf-mega-widget-copy">${copy}</p>` : ''}
-            <a href="${btnHref}"${it.pageKey ? ` data-pf-nav-page="${it.pageKey}"` : ''} class="pf-mega-cta-link">${btnLabel} &rarr;</a>
-          </div>`;
-        };
-
-        const renderMegaLinkItem = (node: MegaMenuTreeNode): string => {
-          const it = node.item;
-          if (it.widgetType && it.widgetType !== 'none') {
-            return renderMegaWidgetBlock(node);
-          }
-          const iconSvg = getMegaMenuIconSvg(it.icon, 15);
-          const href = escapeHtml(sanitizeMegaMenuUrl(it.url, '#'));
-          const navAttr = it.pageKey ? ` data-pf-nav-page="${it.pageKey}"` : '';
-          const badgeHtml = it.badge
-            ? `<span class="pf-mega-badge">${escapeHtml(it.badge)}</span>`
-            : '';
-
-          if (it.featuredImage?.enabled) {
-            const imgSrc =
-              it.featuredImage.imageUrl && /^https:\/\//i.test(it.featuredImage.imageUrl)
-                ? escapeHtml(it.featuredImage.imageUrl)
-                : PREVIEW_IMAGES[(it.featuredImage.imageIndex ?? 0) % PREVIEW_IMAGES.length];
-            return `<a href="${href}"${navAttr} class="pf-mega-featured-card">
-              <div class="pf-mega-featured-thumb"><img src="${imgSrc}" alt="${escapeHtml(it.label)}" referrerpolicy="no-referrer" /></div>
-              <div class="pf-mega-featured-body">
-                <div class="pf-mega-link-head">
-                  ${iconSvg ? `<span class="pf-mega-icon">${iconSvg}</span>` : ''}
-                  <span class="pf-mega-link-title">${escapeHtml(it.label)}</span>
-                  ${badgeHtml}
-                </div>
-                ${it.description ? `<span class="pf-mega-link-desc">${escapeHtml(it.description)}</span>` : ''}
-              </div>
-            </a>`;
-          }
-
-          return `<a href="${href}"${navAttr} class="pf-mega-link">
-            <div class="pf-mega-link-head">
-              ${iconSvg ? `<span class="pf-mega-icon">${iconSvg}</span>` : ''}
-              <span class="pf-mega-link-title">${escapeHtml(it.label)}</span>
-              ${badgeHtml}
-            </div>
-            ${it.description ? `<span class="pf-mega-link-desc">${escapeHtml(it.description)}</span>` : ''}
-          </a>`;
-        };
-
-        const navItemsMarkup = megaTree
-          .map((rootNode, idx) => {
-            const root = rootNode.item;
-            const resolvedTarget = root.pageKey
-              ? { href: sanitizeMegaMenuUrl(root.url, '#'), page: root.pageKey }
-              : resolveNavTarget(root.label, idx);
+        const navItemsMarkup = navLabels
+          .map((label, idx) => {
+            const resolvedTarget = resolveNavTarget(label, idx);
             const isCurrent = resolvedTarget.page === page;
-            const hasChildren = rootNode.children.length > 0;
-            const isMega = Boolean(megaCfg.enabled && root.isMegaMenu && (hasChildren || root.promoCard?.enabled));
-            const hideMobileCls = root.hideOnMobile ? ' pf-hide-mobile' : '';
-
-            if (!hasChildren && !isMega) {
-              return `<div class="pf-nav-item${hideMobileCls}">
-                <a href="${escapeHtml(resolvedTarget.href)}"${resolvedTarget.page ? ` data-pf-nav-page="${resolvedTarget.page}"` : ''} class="pf-nav-link${isCurrent ? ' is-active' : ''}"${isCurrent ? ' aria-current="page"' : ''}>${escapeHtml(root.label)}</a>
-              </div>`;
-            }
-
-            if (isMega) {
-              const colCount = root.columns ?? 3;
-              const widthMode = root.panelWidth ?? 'container';
-              const hasPromo = Boolean(root.promoCard?.enabled);
-              const totalCols = Math.min(4, colCount + (hasPromo ? 1 : 0));
-
-              const columnsHtml = rootNode.children
-                .map((colNode) => {
-                  const col = colNode.item;
-                  if (col.widgetType && col.widgetType !== 'none') {
-                    return `<div class="pf-mega-col">${renderMegaWidgetBlock(colNode)}</div>`;
-                  }
-                  const colIcon = getMegaMenuIconSvg(col.icon, 14);
-                  const colLinksHtml =
-                    colNode.children.length > 0
-                      ? colNode.children.map(renderMegaLinkItem).join('')
-                      : renderMegaLinkItem(colNode);
-                  const showHeading = !col.hideColumnTitle && colNode.children.length > 0;
-                  return `<div class="pf-mega-col">
-                    ${
-                      showHeading
-                        ? `<div class="pf-mega-col-title">${colIcon ? `<span class="pf-mega-icon">${colIcon}</span>` : ''}<span>${escapeHtml(col.label)}</span></div>`
-                        : ''
-                    }
-                    <div class="pf-mega-col-list">${colLinksHtml}</div>
-                  </div>`;
-                })
-                .join('');
-
-              const promoHtml =
-                hasPromo && root.promoCard
-                  ? (() => {
-                      const p = root.promoCard;
-                      const imgSrc =
-                        p.imageUrl && /^https:\/\//i.test(p.imageUrl)
-                          ? escapeHtml(p.imageUrl)
-                          : PREVIEW_IMAGES[(p.imageIndex ?? 0) % PREVIEW_IMAGES.length];
-                      const pHref = escapeHtml(sanitizeMegaMenuUrl(p.ctaUrl, '#'));
-                      return `<div class="pf-mega-col pf-mega-col--promo">
-                        <div class="pf-mega-promo-card">
-                          <div class="pf-mega-promo-media"><img src="${imgSrc}" alt="${escapeHtml(p.title)}" referrerpolicy="no-referrer" /></div>
-                          <div class="pf-mega-promo-eyebrow">${escapeHtml(p.eyebrow)}</div>
-                          <div class="pf-mega-promo-title">${escapeHtml(p.title)}</div>
-                          <p class="pf-mega-promo-desc">${escapeHtml(p.description)}</p>
-                          <a href="${pHref}" class="pf-mega-cta-link">${escapeHtml(p.ctaLabel)} &rarr;</a>
-                        </div>
-                      </div>`;
-                    })()
-                  : '';
-
-              return `<div class="pf-nav-item pf-nav-item--has-mega${hideMobileCls}" data-pf-mega-item="${escapeHtml(root.id)}" data-pf-mega-trigger="${megaCfg.triggerMode}">
-                <div class="pf-nav-trigger-wrap">
-                  <a href="${escapeHtml(resolvedTarget.href)}"${resolvedTarget.page ? ` data-pf-nav-page="${resolvedTarget.page}"` : ''} class="pf-nav-link${isCurrent ? ' is-active' : ''}"${isCurrent ? ' aria-current="page"' : ''}>${escapeHtml(root.label)}</a>
-                  <button type="button" class="pf-mega-caret" data-pf-action="toggle-mega-menu" aria-label="Toggle ${escapeHtml(root.label)} mega menu" aria-haspopup="true" aria-expanded="false">&#9662;</button>
-                </div>
-                <div class="pf-mega-panel pf-mega-panel--${widthMode}" role="region" aria-label="${escapeHtml(root.label)} menu">
-                  <div class="pf-mega-panel-inner" style="--pf-mega-cols:${totalCols};">
-                    ${columnsHtml}
-                    ${promoHtml}
-                  </div>
-                </div>
-              </div>`;
-            }
-
-            // Standard compact nested dropdown when Mega Menu checkbox is unchecked
-            const dropdownHtml = rootNode.children.map(renderMegaLinkItem).join('');
-            return `<div class="pf-nav-item pf-nav-item--has-dropdown${hideMobileCls}" data-pf-mega-item="${escapeHtml(root.id)}" data-pf-mega-trigger="${megaCfg.triggerMode}">
-              <div class="pf-nav-trigger-wrap">
-                <a href="${escapeHtml(resolvedTarget.href)}"${resolvedTarget.page ? ` data-pf-nav-page="${resolvedTarget.page}"` : ''} class="pf-nav-link${isCurrent ? ' is-active' : ''}"${isCurrent ? ' aria-current="page"' : ''}>${escapeHtml(root.label)}</a>
-                <button type="button" class="pf-mega-caret" data-pf-action="toggle-mega-menu" aria-label="Toggle ${escapeHtml(root.label)} submenu" aria-haspopup="true" aria-expanded="false">&#9662;</button>
-              </div>
-              <div class="pf-dropdown-panel">${dropdownHtml}</div>
+            return `<div class="pf-nav-item">
+              <a href="${escapeHtml(resolvedTarget.href)}"${resolvedTarget.page ? ` data-pf-nav-page="${resolvedTarget.page}"` : ''} class="pf-nav-link${isCurrent ? ' is-active' : ''}"${isCurrent ? ' aria-current="page"' : ''}>${escapeHtml(label)}</a>
             </div>`;
           })
           .join('');
@@ -1672,7 +1347,7 @@ export function buildPreviewSrcDoc(
             `<button type="button" class="pf-mobile-overlay-action" data-pf-nav-page="shop">View Shop &amp; Cart</button>`,
           );
         }
-        if (bp.darkMode.strategy !== 'off') {
+        if (bp.darkMode.strategy !== 'off' && headerWidgets.some((w) => w.type === 'dark-toggle')) {
           mobileFooterUtils.push(
             `<button type="button" class="pf-mobile-overlay-action" data-pf-action="toggle-color-mode" data-label-light="Switch to Light Mode" data-label-dark="Switch to Dark Mode">${useDarkPalette ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</button>`,
           );
@@ -1725,8 +1400,21 @@ export function buildPreviewSrcDoc(
         const href = sanitizeWidgetUrl(widget.url, '#contact');
         return `<a href="${escapeHtml(href)}" data-pf-header-utility="true" class="pf-header-contact">${escapeHtml(widget.label || 'hello@studio.example')}</a>`;
       }
-      case 'custom-slot':
-        return `<span data-pf-header-utility="true" class="pf-header-custom-slot">${escapeHtml(widget.shortcode || widget.label || 'Custom Widget')}</span>`;
+      case 'announcement': {
+        const resolvedLabel = evaluateDynamicWidgetShortcodes(
+          widget.label || 'Now booking new projects · [pf_date format="M j, Y"]',
+          { siteName: bp.themeName },
+        );
+        const href = widget.url ? sanitizeWidgetUrl(widget.url, '') : '';
+        return href
+          ? `<a href="${escapeHtml(href)}" data-pf-header-utility="true" class="pf-header-announcement">${escapeHtml(resolvedLabel)}</a>`
+          : `<span data-pf-header-utility="true" class="pf-header-announcement">${escapeHtml(resolvedLabel)}</span>`;
+      }
+      case 'custom-slot': {
+        const rawSlot = widget.shortcode || widget.label || 'Custom Widget';
+        const resolvedSlot = evaluateDynamicWidgetShortcodes(rawSlot, { siteName: bp.themeName });
+        return `<span data-pf-header-utility="true" class="pf-header-custom-slot">${escapeHtml(resolvedSlot)}</span>`;
+      }
     }
   };
 
@@ -1848,26 +1536,53 @@ export function buildPreviewSrcDoc(
           </div>
         </div>`;
       }
-      case 'custom-widget':
+      case 'copyright': {
+        const tpl = buildCopyrightShortcodeTemplate(widget);
+        const resolvedPrimary = evaluateDynamicWidgetShortcodes(tpl.primaryLine, {
+          siteName: bp.themeName,
+          startYear: widget.startYear,
+          dateFormat: widget.dateFormat,
+        });
+        const resolvedDate = tpl.dateLine
+          ? evaluateDynamicWidgetShortcodes(tpl.dateLine, {
+              siteName: bp.themeName,
+              startYear: widget.startYear,
+              dateFormat: widget.dateFormat,
+            })
+          : '';
+        return `
+        <div class="pf-footer-widget pf-footer-copyright" data-pf-widget-type="copyright">
+          <p class="pf-footer-copyright__text">${escapeHtml(resolvedPrimary)}</p>
+          ${resolvedDate ? `<p class="pf-footer-copyright__date">${escapeHtml(resolvedDate)}</p>` : ''}
+        </div>`;
+      }
+      case 'custom-widget': {
+        const resolvedText = widget.text
+          ? evaluateDynamicWidgetShortcodes(widget.text, { siteName: bp.themeName })
+          : '';
+        const resolvedSc = widget.shortcode
+          ? evaluateDynamicWidgetShortcodes(widget.shortcode, { siteName: bp.themeName })
+          : '';
         return `
         <div class="pf-footer-widget">
           <div class="pf-footer-heading">${escapeHtml(widget.title || 'Custom Widget')}</div>
-          ${widget.text ? `<p class="pf-footer-copy">${escapeHtml(widget.text)}</p>` : ''}
-          ${widget.shortcode ? `<code class="pf-footer-shortcode">${escapeHtml(widget.shortcode)}</code>` : ''}
+          ${resolvedText ? `<p class="pf-footer-copy">${escapeHtml(resolvedText)}</p>` : ''}
+          ${resolvedSc ? `<div class="pf-footer-copy">${escapeHtml(resolvedSc)}</div>` : ''}
         </div>`;
+      }
     }
   };
 
   const footerColumnsHtml: string[] = [];
   for (let col = 1; col <= bp.chrome.footerColumns; col += 1) {
     const colWidgets = footerWidgets.filter((w) => w.column === col);
-    footerColumnsHtml.push(
-      `<div class="pf-footer-col">${
-        colWidgets.length > 0
-          ? colWidgets.map(renderFooterWidget).join('')
-          : `<div class="pf-footer-widget"><div class="pf-footer-heading">Column ${col}</div><p class="pf-footer-copy">Drop widgets in WordPress Appearance &rarr; Widgets (footer-${col}).</p></div>`
-      }</div>`,
-    );
+    if (colWidgets.length === 0) {
+      footerColumnsHtml.push(`<div class="pf-footer-col pf-footer-col--empty" data-pf-footer-col="footer-${col}"></div>`);
+    } else {
+      footerColumnsHtml.push(
+        `<div class="pf-footer-col" data-pf-footer-col="footer-${col}">${colWidgets.map(renderFooterWidget).join('')}</div>`,
+      );
+    }
   }
 
   const htmlAttrs = [
@@ -1879,12 +1594,7 @@ export function buildPreviewSrcDoc(
     .filter(Boolean)
     .join(' ');
 
-  const bodyClasses = [
-    !megaMobile.showWidgetsOnMobile ? 'pf-mobile-hide-widgets' : '',
-    !megaMobile.showPromoCardsOnMobile ? 'pf-mobile-hide-promos' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const bodyClasses = '';
 
   const cspMeta = safeBridgeToken
     ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob: http: https:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none';" />`
@@ -2115,6 +1825,7 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
     }
 
     .pf-header-inner {
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -2218,23 +1929,24 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
 
     .pf-header-inner--zones3 {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr) auto;
       align-items: center;
-      gap: 1rem;
+      gap: 1.25rem;
     }
 
     .pf-header-zone {
       display: flex;
       align-items: center;
-      gap: 0.9rem;
-      flex-wrap: wrap;
+      gap: 0.75rem;
+      flex-wrap: nowrap;
       min-width: 0;
     }
 
-    .pf-header-zone--left { justify-content: flex-start; }
+    .pf-header-zone--left { justify-content: flex-start; flex-shrink: 0; }
     .pf-header-zone--center { justify-content: center; }
-    .pf-header-zone--right { justify-content: flex-end; }
-    .pf-header-inner--center .pf-header-zone { justify-content: center; }
+    .pf-header-zone--right { justify-content: flex-end; flex-shrink: 0; }
+    .pf-header-zone--right .pf-nav-list { justify-content: flex-end; }
+    .pf-header-inner--center .pf-header-zone { justify-content: center; flex-wrap: wrap; }
 
     .pf-brand {
       font-family: var(--wp-font-display);
@@ -2640,6 +2352,153 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       width: 100%;
       max-width: 100%;
       border-bottom: 1px solid var(--global-palette7, var(--wp-border));
+    }
+
+    .pf-front-hero-fullwidth--slider-stage {
+      padding: 0;
+      position: relative;
+      overflow: hidden;
+      background: #0f172a;
+    }
+
+    .pf-hero-slider-stage {
+      position: relative;
+      width: 100%;
+      min-height: clamp(460px, 68vh, 660px);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      overflow: hidden;
+    }
+
+    .pf-hero-slider-media {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+    }
+
+    .pf-hero-slider-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .pf-hero-slider-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to top,
+        rgba(15, 23, 42, 0.88) 0%,
+        rgba(15, 23, 42, 0.56) 46%,
+        rgba(15, 23, 42, 0.24) 100%
+      );
+    }
+
+    .pf-hero-slider-inner {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      flex: 1;
+      padding-top: clamp(3rem, 7vw, 5.5rem);
+    }
+
+    .pf-hero-slider-content {
+      padding-bottom: clamp(1.75rem, 4vw, 2.75rem);
+      color: #ffffff;
+    }
+
+    .pf-hero-slider-placeholder-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.78rem;
+      color: rgba(255, 255, 255, 0.82);
+      margin-bottom: 0.85rem;
+      letter-spacing: 0.01em;
+    }
+
+    .pf-hero-slider-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.75rem;
+      color: #ffffff;
+    }
+
+    .pf-hero-slider-eyebrow {
+      color: rgba(255, 255, 255, 0.9);
+      letter-spacing: 0.01em;
+    }
+
+    .pf-hero-slider-title {
+      color: #ffffff;
+      max-width: 18ch;
+      font-size: clamp(2.25rem, 4.2vw, 3.75rem);
+      line-height: 1.08;
+      text-wrap: balance;
+      margin-bottom: 1rem;
+    }
+
+    .pf-hero-slider-lead {
+      color: rgba(241, 245, 249, 0.92);
+      max-width: 58ch;
+      margin-bottom: 1.75rem;
+    }
+
+    .pf-hero-slider-btn-secondary {
+      background: rgba(15, 23, 42, 0.45);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.5);
+    }
+
+    .pf-hero-slider-btn-secondary:hover {
+      background: rgba(15, 23, 42, 0.72);
+      border-color: #ffffff;
+    }
+
+    .pf-hero-slider-bar {
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(15, 23, 42, 0.54);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #ffffff;
+    }
+
+    .pf-hero-slider-bar-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-block: 0.65rem;
+      font-size: 0.8125rem;
+    }
+
+    .ss-arrow--lg {
+      min-width: 44px;
+      min-height: 44px;
+      width: 44px;
+      height: 44px;
+      font-size: 1.25rem;
+    }
+
+    @media (max-width: 960px) {
+      .pf-hero-slider-stage {
+        min-height: 420px;
+      }
+      .pf-hero-slider-content {
+        padding-bottom: 1.5rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pf-hero-slider-media img {
+        transition: none;
+      }
     }
 
     .pf-features-grid {
@@ -3203,13 +3062,52 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       min-width: 0;
     }
 
-    .pf-footer-bottom {
-      padding-top: 1rem;
-      border-top: 1px solid var(--wp-border);
+    .pf-header-announcement {
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--wp-muted);
+      text-decoration: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 280px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    a.pf-header-announcement:hover {
+      color: var(--wp-primary);
+      text-decoration: underline;
+    }
+
+    .pf-footer-copyright {
       display: flex;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 0.75rem;
+      flex-direction: column;
+      gap: 0.25rem;
+      padding-top: 0.75rem;
+      margin-top: 0.25rem;
+      border-top: 1px solid var(--wp-border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pf-footer-col > .pf-footer-copyright:first-child {
+      padding-top: 0;
+      margin-top: 0;
+      border-top: 0;
+    }
+
+    .pf-footer-copyright__text {
+      margin: 0;
+      font-size: 0.8125rem;
+      color: var(--wp-muted);
+      line-height: 1.5;
+    }
+
+    .pf-footer-copyright__date {
+      margin: 0;
+      font-size: 0.75rem;
+      color: var(--wp-muted);
+      opacity: 0.85;
+      font-variant-numeric: tabular-nums;
     }
 
     /* Live toggleable Plugin Region outlines */
@@ -3258,7 +3156,13 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       background-color: rgba(37, 99, 235, 0.08);
     }
 
-    /* WordPress-Style Mega Menu & Dropdown Panels */
+    /* Native Header Navigation */
+    .pf-nav-shell {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
     .pf-nav {
       position: static;
     }
@@ -3266,95 +3170,6 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       position: relative;
       display: inline-flex;
       align-items: center;
-    }
-    .pf-nav-item--has-mega {
-      position: static;
-    }
-    .pf-nav-trigger-wrap {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.2rem;
-    }
-    .pf-nav-trigger-wrap::after {
-      content: '';
-      position: absolute;
-      left: -14px;
-      right: -14px;
-      top: 100%;
-      height: 44px;
-      background: transparent;
-      pointer-events: none;
-    }
-    .pf-mega-caret {
-      border: 0;
-      background: transparent;
-      color: var(--wp-muted);
-      font-size: 0.72rem;
-      line-height: 1;
-      padding: 0.25rem 0.2rem;
-      cursor: pointer;
-      border-radius: 4px;
-      transition: transform 160ms ease, color 160ms ease;
-    }
-    .pf-mega-caret:hover,
-    .pf-nav-item.is-mega-open .pf-mega-caret,
-    .pf-nav-item.is-mega-hover .pf-mega-caret {
-      color: var(--wp-primary);
-    }
-    .pf-nav-item.is-mega-open .pf-mega-caret,
-    .pf-nav-item.is-mega-hover .pf-mega-caret {
-      transform: rotate(180deg);
-    }
-
-    .pf-mega-panel {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 100%;
-      z-index: 60;
-      padding: 0.5rem 1.25rem 0;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transform: translateY(6px);
-      transition: opacity 170ms cubic-bezier(0.16, 1, 0.3, 1), transform 170ms cubic-bezier(0.16, 1, 0.3, 1), visibility 170ms ease;
-    }
-    .pf-mega-panel::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: -28px;
-      height: 32px;
-      background: transparent;
-    }
-    .pf-mega-panel--full {
-      padding: 0;
-    }
-    .pf-mega-panel--auto .pf-mega-panel-inner {
-      max-width: 780px;
-    }
-    .pf-mega-panel-inner {
-      width: min(100%, var(--wp-container));
-      margin: 0 auto;
-      background: var(--wp-surface);
-      color: var(--wp-ink);
-      border: 1px solid var(--wp-border);
-      border-radius: var(--wp-radius);
-      box-shadow: 0 20px 44px -18px rgba(15, 23, 42, 0.22);
-      padding: 1.35rem 1.5rem;
-      display: grid;
-      grid-template-columns: repeat(var(--pf-mega-cols, 3), minmax(0, 1fr));
-      gap: 1.5rem;
-      text-align: left;
-    }
-    .pf-mega-panel--full .pf-mega-panel-inner {
-      width: 100%;
-      border-radius: 0;
-      border-left: 0;
-      border-right: 0;
-      padding: 1.5rem max(1.5rem, calc((100% - var(--wp-container)) / 2));
     }
 
     /* Desktop-only: hide mobile overlay chrome */
@@ -3364,316 +3179,11 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       display: none;
     }
 
-    @media (min-width: ${megaMobile.mobileBreakpointPx}px) and (hover: hover) and (pointer: fine) {
-      .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"]:hover > .pf-nav-trigger-wrap::after,
-      .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"].is-mega-hover > .pf-nav-trigger-wrap::after,
-      .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"].is-mega-open > .pf-nav-trigger-wrap::after,
-      .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"].is-mega-pinned > .pf-nav-trigger-wrap::after,
-      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"]:hover > .pf-nav-trigger-wrap::after,
-      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"].is-mega-hover > .pf-nav-trigger-wrap::after,
-      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"].is-mega-open > .pf-nav-trigger-wrap::after {
-        pointer-events: auto;
-      }
-      .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"]:hover .pf-mega-panel,
-      .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"]:focus-within .pf-mega-panel,
-      .pf-nav-item--has-mega[data-pf-mega-trigger="hover-click"].is-mega-hover .pf-mega-panel {
-        opacity: 1;
-        visibility: visible;
-        pointer-events: auto;
-        transform: translateY(0);
-      }
-      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"]:hover .pf-dropdown-panel,
-      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"]:focus-within .pf-dropdown-panel,
-      .pf-nav-item--has-dropdown[data-pf-mega-trigger="hover-click"].is-mega-hover .pf-dropdown-panel {
-        opacity: 1;
-        visibility: visible;
-        pointer-events: auto;
-        transform: translateY(0);
-      }
-    }
-
-    .pf-nav-item--has-mega.is-mega-hover .pf-mega-panel,
-    .pf-nav-item--has-mega.is-mega-open .pf-mega-panel,
-    .pf-nav-item--has-mega.is-mega-pinned .pf-mega-panel {
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-      transform: translateY(0);
-    }
-
-    .pf-dropdown-panel {
-      position: absolute;
-      top: calc(100% + 0.45rem);
-      left: 0;
-      min-width: 240px;
-      background: var(--wp-surface);
-      border: 1px solid var(--wp-border);
-      border-radius: var(--wp-radius);
-      box-shadow: 0 16px 32px -14px rgba(15, 23, 42, 0.2);
-      padding: 0.5rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.2rem;
-      z-index: 60;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transform: translateY(6px);
-      transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
-    }
-    .pf-dropdown-panel::before {
-      content: '';
-      position: absolute;
-      left: -12px;
-      right: -12px;
-      top: -24px;
-      height: 28px;
-      background: transparent;
-    }
-    .pf-nav-item--has-dropdown.is-mega-hover .pf-dropdown-panel,
-    .pf-nav-item--has-dropdown.is-mega-open .pf-dropdown-panel {
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-      transform: translateY(0);
-    }
-
-    .pf-mega-col {
-      display: flex;
-      flex-direction: column;
-      gap: 0.65rem;
-      min-width: 0;
-    }
-    .pf-mega-col-title {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--wp-ink);
-      padding-bottom: 0.45rem;
-      border-bottom: 1px solid var(--wp-border);
-    }
-    .pf-mega-col-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-    }
-    .pf-mega-link {
-      display: flex;
-      flex-direction: column;
-      gap: 0.15rem;
-      padding: 0.45rem 0.55rem;
-      border-radius: var(--wp-radius-sm);
-      text-decoration: none;
-      color: var(--wp-ink);
-      transition: background-color 140ms ease, color 140ms ease;
-    }
-    .pf-mega-link:hover {
-      background: color-mix(in srgb, var(--wp-primary) 7%, transparent);
-    }
-    .pf-mega-link-head {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      min-width: 0;
-    }
-    .pf-mega-icon {
-      display: inline-flex;
-      align-items: center;
-      color: var(--wp-primary);
-      flex-shrink: 0;
-    }
-    .pf-mega-link-title {
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: var(--wp-ink);
-      line-height: 1.3;
-    }
-    .pf-mega-link:hover .pf-mega-link-title {
-      color: var(--wp-primary);
-    }
-    .pf-mega-badge {
-      font-size: 0.65rem;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      color: var(--wp-accent);
-      margin-left: auto;
-      white-space: nowrap;
-    }
-    .pf-mega-link-desc {
-      font-size: 0.75rem;
-      color: var(--wp-muted);
-      line-height: 1.45;
-    }
-
-    .pf-mega-featured-card {
-      display: flex;
-      gap: 0.65rem;
-      align-items: flex-start;
-      padding: 0.55rem;
-      border: 1px solid var(--wp-border);
-      border-radius: var(--wp-radius-sm);
-      background: var(--wp-bg);
-      text-decoration: none;
-      color: var(--wp-ink);
-      overflow: hidden;
-      transition: border-color 140ms ease;
-    }
-    .pf-mega-featured-card:hover {
-      border-color: var(--wp-primary);
-    }
-    .pf-mega-featured-thumb {
-      width: 52px;
-      height: 44px;
-      border-radius: calc(var(--wp-radius-sm) * 0.75);
-      overflow: hidden;
-      flex-shrink: 0;
-      background: var(--wp-border);
-    }
-    .pf-mega-featured-thumb img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .pf-mega-featured-body {
-      min-width: 0;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 0.18rem;
-    }
-    .pf-mega-featured-card .pf-mega-link-head {
-      flex-wrap: wrap;
-      row-gap: 0.15rem;
-    }
-    .pf-mega-featured-card .pf-mega-badge {
-      margin-left: 0;
-    }
-
-    .pf-mega-promo-card,
-    .pf-mega-widget {
-      padding: 0.9rem;
-      border: 1px solid var(--wp-border);
-      border-radius: var(--wp-radius-sm);
-      background: var(--wp-bg);
-      display: flex;
-      flex-direction: column;
-      gap: 0.45rem;
-    }
-    .pf-mega-promo-media {
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      border-radius: calc(var(--wp-radius-sm) * 0.75);
-      overflow: hidden;
-      background: var(--wp-border);
-    }
-    .pf-mega-promo-media img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .pf-mega-promo-eyebrow,
-    .pf-mega-widget-kicker {
-      font-size: 0.68rem;
-      font-weight: 700;
-      color: var(--wp-accent);
-      letter-spacing: 0.04em;
-    }
-    .pf-mega-promo-title,
-    .pf-mega-widget-title {
-      font-family: var(--wp-font-display);
-      font-size: 0.92rem;
-      font-weight: 700;
-      color: var(--wp-ink);
-      line-height: 1.25;
-    }
-    .pf-mega-promo-desc,
-    .pf-mega-widget-copy {
-      margin: 0;
-      font-size: 0.76rem;
-      color: var(--wp-muted);
-      line-height: 1.5;
-    }
-    .pf-mega-cta-link {
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: var(--wp-primary);
-      text-decoration: none;
-      margin-top: 0.15rem;
-    }
-    .pf-mega-cta-link:hover {
-      text-decoration: underline;
-    }
-    .pf-mega-search-form,
-    .pf-mega-newsletter-form {
-      display: flex;
-      flex-direction: column;
-      gap: 0.45rem;
-      margin-top: 0.2rem;
-    }
-    .pf-mega-search-form input,
-    .pf-mega-newsletter-form input {
-      width: 100%;
-      min-height: 36px;
-      padding: 0.4rem 0.65rem;
-      border: 1px solid var(--wp-border);
-      border-radius: var(--wp-radius-sm);
-      background: var(--wp-surface);
-      color: var(--wp-ink);
-      font-size: 0.78rem;
-    }
-    .pf-mega-search-form .pf-btn,
-    .pf-mega-newsletter-form .pf-btn {
-      padding: 0.45rem 0.75rem;
-      font-size: 0.76rem;
-      width: 100%;
-      justify-content: center;
-    }
-    .pf-mega-widget-status {
-      display: none;
-      font-size: 0.72rem;
-      color: var(--wp-primary);
-      font-weight: 600;
-    }
-    .pf-mega-recent-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.45rem;
-    }
-    .pf-mega-recent-item {
-      display: flex;
-      flex-direction: column;
-      gap: 0.1rem;
-      padding-bottom: 0.45rem;
-      border-bottom: 1px solid var(--wp-border);
-      text-decoration: none;
-      color: var(--wp-ink);
-    }
-    .pf-mega-recent-item:last-child {
-      border-bottom: 0;
-      padding-bottom: 0;
-    }
-    .pf-mega-recent-item strong {
-      font-size: 0.78rem;
-      line-height: 1.3;
-    }
-    .pf-mega-recent-item span {
-      font-size: 0.7rem;
-      color: var(--wp-muted);
-    }
-    .pf-mega-recent-item:hover strong {
-      color: var(--wp-primary);
-    }
-
     @media (max-width: 820px) {
       .pf-hero-grid, .pf-features-grid, .pf-contact-grid { grid-template-columns: 1fr; }
       .bc-grid, .wc-grid, .ld-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .pf-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .pf-header-inner--zones3 { display: flex; flex-wrap: wrap; justify-content: space-between; }
-      .pf-mega-panel-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 640px) {
@@ -3701,7 +3211,7 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       }
     }
 
-    @media (max-width: ${megaMobile.mobileBreakpointPx - 1}px) {
+    @media (max-width: 959px) {
       .pf-mobile-menu-toggle {
         display: inline-flex;
         align-items: center;
@@ -3818,9 +3328,7 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
         flex-wrap: nowrap;
       }
 
-      .pf-nav-item,
-      .pf-nav-item--has-mega,
-      .pf-nav-item--has-dropdown {
+      .pf-nav-item {
         position: static;
         display: flex;
         flex-direction: column;
@@ -3832,22 +3340,7 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
         border-bottom: 0;
       }
 
-      .pf-nav-trigger-wrap {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        width: 100%;
-        min-height: 52px;
-        gap: 0.5rem;
-      }
-      .pf-nav-trigger-wrap::after,
-      .pf-mega-panel::before,
-      .pf-dropdown-panel::before {
-        display: none;
-      }
-
-      .pf-nav-item > .pf-nav-link,
-      .pf-nav-trigger-wrap > .pf-nav-link {
+      .pf-nav-item > .pf-nav-link {
         display: flex;
         align-items: center;
         flex: 1;
@@ -3857,96 +3350,6 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
         font-weight: 600;
         color: var(--wp-ink);
         border-bottom: 0 !important;
-      }
-      .pf-nav-item.is-mega-open > .pf-nav-trigger-wrap > .pf-nav-link {
-        color: var(--wp-primary);
-      }
-
-      .pf-mega-caret {
-        min-width: 44px;
-        min-height: 44px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: var(--wp-radius-sm);
-        background: color-mix(in srgb, var(--wp-ink) 5%, transparent);
-        color: var(--wp-ink);
-        font-size: 0.9rem;
-        flex-shrink: 0;
-      }
-      .pf-nav-item.is-mega-open > .pf-nav-trigger-wrap > .pf-mega-caret {
-        background: color-mix(in srgb, var(--wp-primary) 12%, transparent);
-        color: var(--wp-primary);
-      }
-
-      .pf-mega-panel,
-      .pf-dropdown-panel {
-        position: static;
-        left: auto;
-        right: auto;
-        top: auto;
-        width: 100%;
-        min-width: 0;
-        max-height: none;
-        padding: 0 0 1rem;
-        margin: 0;
-        border: 0;
-        background: transparent;
-        box-shadow: none;
-        opacity: 1;
-        visibility: inherit;
-        pointer-events: auto;
-        transform: none !important;
-        display: none;
-      }
-      .pf-nav-item.is-mega-open > .pf-mega-panel,
-      .pf-nav-item.is-mega-pinned > .pf-mega-panel,
-      .pf-nav-item.is-mega-open > .pf-dropdown-panel {
-        display: block;
-      }
-
-      .pf-mega-panel-inner {
-        width: 100%;
-        max-width: none;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1rem;
-        align-items: start;
-        padding: 1rem;
-        border: 1px solid var(--wp-border);
-        border-radius: var(--wp-radius-sm);
-        background: var(--wp-bg);
-        box-shadow: none;
-      }
-      .pf-mega-panel-inner > .pf-mega-col {
-        min-width: 0;
-      }
-      .pf-mega-panel-inner > .pf-mega-col:last-child:nth-child(odd) {
-        grid-column: 1 / -1;
-      }
-      .pf-mega-panel--full .pf-mega-panel-inner {
-        padding: 1rem;
-        border: 1px solid var(--wp-border);
-        border-radius: var(--wp-radius-sm);
-      }
-      .pf-mega-link {
-        min-height: 44px;
-        justify-content: center;
-        padding: 0.55rem 0.65rem;
-      }
-      .pf-mega-promo-card,
-      .pf-mega-widget {
-        padding: 0.75rem;
-        gap: 0.4rem;
-      }
-      .pf-mega-promo-media {
-        max-height: 120px;
-      }
-      .pf-mega-search-form input,
-      .pf-mega-newsletter-form input,
-      .pf-mega-search-form .pf-btn,
-      .pf-mega-newsletter-form .pf-btn {
-        min-height: 44px;
       }
 
       .pf-mobile-overlay-footer {
@@ -3975,22 +3378,9 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
         border-color: var(--wp-primary);
         color: var(--wp-primary);
       }
-
-      .pf-hide-mobile {
-        display: none !important;
-      }
-      body.pf-mobile-hide-widgets .pf-mega-widget,
-      body.pf-mobile-hide-widgets .pf-mega-col--widget {
-        display: none !important;
-      }
-      body.pf-mobile-hide-promos .pf-mega-col--promo,
-      body.pf-mobile-hide-promos .pf-mega-promo-card,
-      body.pf-mobile-hide-promos .pf-mega-widget--promo {
-        display: none !important;
-      }
     }
 
-    @media (max-width: ${Math.min(639, Math.max(320, megaMobile.mobileBreakpointPx - 1))}px) {
+    @media (max-width: 639px) {
       .pf-mobile-overlay-header {
         padding: 0.75rem 1.25rem;
       }
@@ -4000,27 +3390,6 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
       .pf-mobile-overlay-footer {
         padding: 0.85rem 1.25rem;
       }
-      .pf-mega-panel-inner,
-      .pf-mega-panel--full .pf-mega-panel-inner {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0.85rem;
-        padding: 0.85rem;
-      }
-    }
-
-    @media (hover: none), (pointer: coarse) {
-      .pf-mega-caret {
-        min-width: 44px;
-        min-height: 44px;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .pf-mega-panel,
-      .pf-dropdown-panel,
-      .pf-mega-caret {
-        transition: none;
-      }
     }
 
     @media (max-width: 520px) {
@@ -4029,16 +3398,16 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
   </style>
   <style id="pf-live-custom-css">${customCss}</style>
 </head>
-<body id="preview-top" data-pf-page="${page}" data-pf-mobile-breakpoint="${megaMobile.mobileBreakpointPx}"${bodyClasses ? ` class="${bodyClasses}"` : ''}>
+<body id="preview-top" data-pf-page="${page}" data-pf-mobile-breakpoint="960"${bodyClasses ? ` class="${bodyClasses}"` : ''}>
   <header class="pf-header" data-scroll-behavior="${headerCfg.scrollBehavior}" data-hide-announcement="${headerCfg.hideOnScroll.announcementBar ? 'true' : 'false'}" data-hide-rows="${headerCfg.hideOnScroll.secondaryRows ? 'true' : 'false'}" data-hide-utilities="${headerCfg.hideOnScroll.utilities ? 'true' : 'false'}" data-hide-logo="${headerCfg.hideOnScroll.logo ? 'true' : 'false'}">
     ${
       bp.chrome.showAnnouncementBar
-        ? `<div class="pf-announcement" ${editableAttrs('chrome.announcementText', 'Announcement Bar')}>${escapeHtml(bp.chrome.announcementText)}</div>`
+        ? `<div class="pf-announcement" data-pf-widget-area="header-top-row" ${editableAttrs('chrome.announcementText', 'Announcement Widget')}>${escapeHtml(evaluateDynamicWidgetShortcodes(bp.chrome.announcementText, { siteName: bp.themeName }))}</div>`
         : ''
     }
     ${
-      kadence.headerRows.topRowEnabled
-        ? `<div class="pf-kadence-row pf-kadence-row--top"><div class="pf-container pf-kadence-row-inner"><span>${escapeHtml(bp.hero.eyebrow)}</span><span>${escapeHtml(bp.themeName)} · Header Top Row</span></div></div>`
+      kadence.headerRows.topRowEnabled && !bp.chrome.showAnnouncementBar
+        ? `<div class="pf-kadence-row pf-kadence-row--top" data-pf-widget-area="header-top-row"><div class="pf-container pf-kadence-row-inner"><span>${escapeHtml(bp.hero.eyebrow)}</span><span>${escapeHtml(bp.themeName)} &middot; Header Top Row</span></div></div>`
         : ''
     }
     ${
@@ -4048,7 +3417,7 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
     }
     ${
       kadence.headerRows.bottomRowEnabled
-        ? `<div class="pf-kadence-row pf-kadence-row--bottom"><div class="pf-container pf-kadence-row-inner"><span>Quick Sections: ${bp.navItems.slice(0, 4).map(escapeHtml).join(' · ')}</span><span>Header Bottom Row</span></div></div>`
+        ? `<div class="pf-kadence-row pf-kadence-row--bottom" data-pf-widget-area="header-bottom-row"><div class="pf-container pf-kadence-row-inner"><span>Quick Sections: ${bp.navItems.slice(0, 4).map(escapeHtml).join(' · ')}</span><span>Header Bottom Row</span></div></div>`
         : ''
     }
     ${
@@ -4066,24 +3435,16 @@ ${buildKadencePaletteCssVars(activeColors, '      ')}
   ${topBandHtml}
   <main>${previewMainHtml}</main>
 
-  <footer class="pf-footer">
+  <footer class="pf-footer" data-pf-widget-only="true">
     <div class="pf-container">
       ${
         kadence.footerRows.topRowEnabled
-          ? `<div class="pf-footer-top-row"><strong>${escapeHtml(bp.themeName)}</strong><span>${escapeHtml(bp.footerTagline)} · Footer Top Row</span></div>`
+          ? `<div class="pf-footer-top-row" data-pf-widget-area="footer-top-row"><strong>${escapeHtml(bp.themeName)}</strong><span>${escapeHtml(bp.footerTagline)} &middot; Footer Top Row</span></div>`
           : ''
       }
       ${
         kadence.footerRows.middleRowEnabled
           ? `<div class="pf-footer-grid">${footerColumnsHtml.join('')}</div>`
-          : ''
-      }
-      ${
-        kadence.footerRows.bottomRowEnabled
-          ? `<div class="pf-footer-bottom">
-              <span>&copy; ${new Date().getFullYear()} ${escapeHtml(bp.themeName)}</span>
-              <span>Kadence 3-Row Footer · ${bp.chrome.footerColumns} Columns · <span id="pf-footer-mode-label">${useDarkPalette ? 'Dark Mode' : 'Light Mode'}</span></span>
-            </div>`
           : ''
       }
     </div>

@@ -52,7 +52,6 @@ interface LivePreviewStageProps {
   isGenerating: boolean;
   heroImageDataUrl?: string | null;
   logoAsset?: BundledLogoAsset | null;
-  pinnedMegaMenuId?: string | null;
   compact?: boolean;
 }
 
@@ -102,7 +101,6 @@ export function LivePreviewStage({
   isGenerating,
   heroImageDataUrl,
   logoAsset,
-  pinnedMegaMenuId = null,
   compact = false,
 }: LivePreviewStageProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -175,7 +173,6 @@ export function LivePreviewStage({
     showPluginRegions,
     directEditMode,
     forceScrolledPreview,
-    pinnedMegaMenuId,
     heroImageDataUrl,
     logoAsset,
     stylePatch,
@@ -191,7 +188,6 @@ export function LivePreviewStage({
     showPluginRegions,
     directEditMode,
     forceScrolledPreview,
-    pinnedMegaMenuId,
     heroImageDataUrl,
     logoAsset,
     stylePatch,
@@ -245,7 +241,7 @@ export function LivePreviewStage({
     });
   }, [textMap, bridgeToken]);
 
-  // Instant Direct Edit, Plugin Region, Scroll & Pinned Mega Menu mode toggling without reload
+  // Instant Direct Edit, Plugin Region & Scroll mode toggling without reload
   useEffect(() => {
     if (!iframeReadyRef.current) return;
     postToPreview({
@@ -256,10 +252,9 @@ export function LivePreviewStage({
         directEdit: directEditMode,
         showPluginRegions,
         forceScrolledPreview,
-        pinnedMegaMenuId,
       },
     });
-  }, [directEditMode, showPluginRegions, forceScrolledPreview, pinnedMegaMenuId, bridgeToken]);
+  }, [directEditMode, showPluginRegions, forceScrolledPreview, bridgeToken]);
 
   // Nonce-verified bidirectional bridge listener
   useEffect(() => {
@@ -292,7 +287,6 @@ export function LivePreviewStage({
             directEdit: snap.directEditMode,
             showPluginRegions: snap.showPluginRegions,
             forceScrolledPreview: snap.forceScrolledPreview,
-            pinnedMegaMenuId: snap.pinnedMegaMenuId,
           },
         });
         const savedScroll = scrollByPageRef.current[snap.previewPage] ?? 0;

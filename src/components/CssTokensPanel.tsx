@@ -8,7 +8,6 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type {
-  MegaMenuConfig,
   PreviewColorMode,
   ThemeColors,
   WordPressThemeBlueprint,
@@ -22,14 +21,10 @@ import {
 } from '../utils/contrast';
 import { TypographyPairingPicker } from './TypographyPairingPicker';
 import { ChromeWidgetBuilder } from './ChromeWidgetBuilder';
-import { MegaMenuBuilder } from './MegaMenuBuilder';
 
 interface CssTokensPanelProps {
   blueprint: WordPressThemeBlueprint;
   onUpdateBlueprint: (updater: (prev: WordPressThemeBlueprint) => WordPressThemeBlueprint) => void;
-  onUpdateMegaMenu?: (next: MegaMenuConfig) => void;
-  pinnedMegaMenuId?: string | null;
-  onPinMegaMenu?: (itemId: string | null) => void;
   splitPreviewOpen?: boolean;
   onToggleSplitPreview?: () => void;
   onPaletteModeChange?: (mode: PreviewColorMode) => void;
@@ -49,9 +44,6 @@ const COLOR_FIELDS: Array<{ key: keyof ThemeColors; label: string; hint: string 
 export function CssTokensPanel({
   blueprint,
   onUpdateBlueprint,
-  onUpdateMegaMenu,
-  pinnedMegaMenuId = null,
-  onPinMegaMenu,
   splitPreviewOpen = false,
   onToggleSplitPreview,
   onPaletteModeChange,
@@ -388,41 +380,6 @@ export function CssTokensPanel({
             />
           </section>
 
-          {/* WordPress-Style Visual Mega Menu Builder Studio */}
-          <section
-            aria-labelledby="mega-menu-studio-heading"
-            className="pt-6 border-t border-slate-200 space-y-4"
-          >
-            <div>
-              <h2
-                id="mega-menu-studio-heading"
-                className="font-display text-lg font-semibold text-slate-900"
-              >
-                WordPress Mega Menu Builder
-              </h2>
-              <p className="text-sm text-slate-600 mt-0.5">
-                Build your Primary Navigation exactly like WordPress{' '}
-                <code className="font-mono text-xs">Appearance → Menus</code>—automatically enabled
-                and populated from your current pages, with drag-and-indent columns, icons, badges,
-                featured cards, and embedded widgets.
-              </p>
-            </div>
-
-            <MegaMenuBuilder
-              variant="studio"
-              blueprint={blueprint}
-              pinnedMegaMenuId={pinnedMegaMenuId}
-              onPinMegaMenu={onPinMegaMenu}
-              onChangeMegaMenu={(next) => {
-                if (onUpdateMegaMenu) {
-                  onUpdateMegaMenu(next);
-                } else {
-                  onUpdateBlueprint((prev) => ({ ...prev, megaMenu: next }));
-                }
-              }}
-            />
-          </section>
-
           {/* Navigation & Footer Widget Builder Studio */}
           <section
             aria-labelledby="chrome-widgets-studio-heading"
@@ -436,11 +393,11 @@ export function CssTokensPanel({
                 Navigation &amp; Footer Widget Builder
               </h2>
               <p className="text-sm text-slate-600 mt-0.5">
-                Build your WordPress header zones (<code className="font-mono text-xs">header-left</code>,{' '}
+                Build your 100% widget-driven WordPress header zones (<code className="font-mono text-xs">header-left</code>,{' '}
                 <code className="font-mono text-xs">header-center</code>,{' '}
                 <code className="font-mono text-xs">header-right</code>) and footer columns (
                 <code className="font-mono text-xs">footer-1..{blueprint.chrome.footerColumns}</code>)
-                using modular widgets with instant live preview and WordPress sidebar export.
+                including shortcode-powered Dynamic Copyright &amp; Date widgets—auto-seeded as standard Block widgets on theme activation.
               </p>
             </div>
 
@@ -448,6 +405,7 @@ export function CssTokensPanel({
               variant="studio"
               chrome={blueprint.chrome}
               navItems={blueprint.navItems}
+              siteName={blueprint.themeName}
               darkModeEnabled={blueprint.darkMode.strategy !== 'off'}
               onChangeChrome={(updater) =>
                 onUpdateBlueprint((prev) => ({

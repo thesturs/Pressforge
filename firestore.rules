@@ -59,7 +59,7 @@ service cloud.firestore {
         && bp.version is string && bp.version.size() >= 1 && bp.version.size() <= 16
         && bp.author is string && bp.author.size() >= 1 && bp.author.size() <= 64
         && bp.layoutStyle is string && bp.layoutStyle.size() >= 1 && bp.layoutStyle.size() <= 32
-        && bp.layoutStyle in ['editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub']
+        && bp.layoutStyle in ['full-width-hero-slider', 'editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub']
         && bp.colors is map
         && bp.typography is map
         && bp.chrome is map
@@ -85,7 +85,7 @@ service cloud.firestore {
         && data.version is string && data.version.size() >= 1 && data.version.size() <= 16
         && data.author is string && data.author.size() >= 1 && data.author.size() <= 64
         && data.layoutStyle is string && data.layoutStyle.size() >= 1 && data.layoutStyle.size() <= 32
-        && data.layoutStyle in ['editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub']
+        && data.layoutStyle in ['full-width-hero-slider', 'editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub']
         && isValidThemeBlueprintMap(data.blueprint)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

@@ -98,3 +98,14 @@ test('Preferences defaultStack rule enforces singleton ID, owner-only access, ke
     /allow get: if isVerifiedOwner\(userId\)\s+&& isValidId\(userId\)\s+&& prefId == 'defaultStack'\s+&& \(resource == null \|\| existing\(\)\.ownerId == request\.auth\.uid\);/,
   );
 });
+
+test('Layout allowlist permits full-width-hero-slider on both blueprint and saved theme documents', () => {
+  assert.match(
+    rulesSource,
+    /bp\.layoutStyle in \['full-width-hero-slider', 'editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub'\]/,
+  );
+  assert.match(
+    rulesSource,
+    /data\.layoutStyle in \['full-width-hero-slider', 'editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub'\]/,
+  );
+});

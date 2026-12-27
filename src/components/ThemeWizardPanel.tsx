@@ -31,8 +31,6 @@ import type {
 } from '../types/theme';
 import { TypographyPairingPicker } from './TypographyPairingPicker';
 import { ChromeWidgetBuilder } from './ChromeWidgetBuilder';
-import { MegaMenuBuilder } from './MegaMenuBuilder';
-import type { MegaMenuConfig } from '../types/theme';
 import { HeaderHeightScrollControls } from './HeaderHeightScrollControls';
 import { KadenceArchitectureControls } from './KadenceArchitectureControls';
 import { PluginInstallerControls } from './PluginInstallerControls';
@@ -87,9 +85,6 @@ interface ThemeWizardPanelProps {
   onSaveDefaultStack: () => Promise<void> | void;
   onApplyDefaultStack: () => void;
   onClearDefaultStack: () => Promise<void> | void;
-  onUpdateMegaMenu?: (next: MegaMenuConfig) => void;
-  pinnedMegaMenuId?: string | null;
-  onPinMegaMenu?: (itemId: string | null) => void;
   onOpenSaveToDrive?: () => void;
   onOpenThemesLibrary?: () => void;
 }
@@ -104,6 +99,11 @@ const WIZARD_STEPS = [
 ] as const;
 
 const LAYOUT_OPTIONS: Array<{ value: LayoutStyle; label: string; desc: string }> = [
+  {
+    value: 'full-width-hero-slider',
+    label: 'Full-Width Hero Slider (Default)',
+    desc: 'Edge-to-edge SlideStudio Pro homepage placeholder stage',
+  },
   { value: 'asymmetric-split', label: 'Asymmetric Split', desc: 'Headline left, featured showcase right' },
   { value: 'editorial-grid', label: 'Editorial Grid', desc: 'Centered intro over wide visual showcase' },
   { value: 'minimal-studio', label: 'Minimal Studio', desc: 'Generous negative space and quiet rules' },
@@ -152,9 +152,6 @@ export function ThemeWizardPanel({
   onSaveDefaultStack,
   onApplyDefaultStack,
   onClearDefaultStack,
-  onUpdateMegaMenu,
-  pinnedMegaMenuId = null,
-  onPinMegaMenu,
   onOpenSaveToDrive,
   onOpenThemesLibrary,
 }: ThemeWizardPanelProps) {
@@ -1195,6 +1192,25 @@ export function ThemeWizardPanel({
                   />
                   <span>Woo Cart Link</span>
                 </label>
+
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer min-h-[34px] col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(blueprint.chrome.showHeaderDarkToggle)}
+                    onChange={(e) =>
+                      onUpdateBlueprint((prev) => ({
+                        ...prev,
+                        chrome: updateChromeWithWidgetSync(
+                          prev.chrome,
+                          { showHeaderDarkToggle: e.target.checked },
+                          prev.navItems,
+                        ),
+                      }))
+                    }
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>Header Dark Mode Button</span>
+                </label>
               </div>
             </div>
 
@@ -1252,30 +1268,13 @@ export function ThemeWizardPanel({
               </label>
             </div>
 
-            {/* WordPress-Style Visual Mega Menu Builder */}
-            <div className="pt-3 border-t border-slate-200">
-              <MegaMenuBuilder
-                variant="compact"
-                blueprint={blueprint}
-                pinnedMegaMenuId={pinnedMegaMenuId}
-                onPinMegaMenu={onPinMegaMenu}
-                onChangeMegaMenu={(next) => {
-                  if (onUpdateMegaMenu) {
-                    onUpdateMegaMenu(next);
-                  } else {
-                    onUpdateBlueprint((prev) => ({ ...prev, megaMenu: next }));
-                  }
-                }}
-                onOpenFullBuilder={onOpenCssTokens}
-              />
-            </div>
-
             {/* Interactive Navigation & Footer Widget Builder */}
             <div className="pt-3 border-t border-slate-200">
               <ChromeWidgetBuilder
                 variant="compact"
                 chrome={blueprint.chrome}
                 navItems={blueprint.navItems}
+                siteName={blueprint.themeName}
                 darkModeEnabled={blueprint.darkMode.strategy !== 'off'}
                 onChangeChrome={(updater) =>
                   onUpdateBlueprint((prev) => ({

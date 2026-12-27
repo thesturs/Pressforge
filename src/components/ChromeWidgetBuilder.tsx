@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
+  CopyrightDateFormat,
   FooterWidgetColumn,
   FooterWidgetItem,
   FooterWidgetType,
@@ -22,11 +23,15 @@ import type {
   ThemeChromeConfig,
 } from '../types/theme';
 import {
+  buildCopyrightShortcodeTemplate,
   buildDefaultFooterWidgets,
   buildDefaultHeaderWidgets,
   clampFooterWidgetsToColumns,
+  COPYRIGHT_DATE_FORMATS,
+  COPYRIGHT_SHORTCODE_TOKENS,
   createFooterWidget,
   createHeaderWidget,
+  evaluateDynamicWidgetShortcodes,
   FOOTER_WIDGET_CATALOG,
   FOOTER_WIDGET_PRESETS,
   HEADER_WIDGET_CATALOG,
@@ -43,6 +48,7 @@ interface ChromeWidgetBuilderProps {
   variant?: 'compact' | 'studio';
   chrome: ThemeChromeConfig;
   navItems: string[];
+  siteName?: string;
   darkModeEnabled: boolean;
   onChangeChrome: (updater: (prev: ThemeChromeConfig) => ThemeChromeConfig) => void;
   onOpenFullBuilder?: () => void;
@@ -54,6 +60,7 @@ export function ChromeWidgetBuilder({
   variant = 'compact',
   chrome,
   navItems,
+  siteName = 'Your Site',
   darkModeEnabled,
   onChangeChrome,
   onOpenFullBuilder,
@@ -70,7 +77,7 @@ export function ChromeWidgetBuilder({
     () =>
       chrome.headerWidgets && chrome.headerWidgets.length > 0
         ? chrome.headerWidgets
-        : buildDefaultHeaderWidgets(chrome, navItems, darkModeEnabled),
+        : buildDefaultHeaderWidgets(chrome, navItems, darkModeEnabled && Boolean(chrome.showHeaderDarkToggle)),
     [chrome, navItems, darkModeEnabled],
   );
 
@@ -158,7 +165,7 @@ export function ChromeWidgetBuilder({
 
   const handleResetArea = () => {
     if (activeArea === 'header') {
-      const defaults = buildDefaultHeaderWidgets(chrome, navItems, darkModeEnabled);
+      const defaults = buildDefaultHeaderWidgets(chrome, navItems, darkModeEnabled && Boolean(chrome.showHeaderDarkToggle));
       commitHeaderWidgets(defaults);
     } else {
       const defaults = buildDefaultFooterWidgets(chrome, navItems);
@@ -191,7 +198,7 @@ export function ChromeWidgetBuilder({
             </h3>
           </div>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Arrange modular WordPress widgets across header zones and footer columns.
+            100% widget-driven WordPress header &amp; footer—auto-seeded as editable Block widgets on activation, including dynamic copyright &amp; date shortcodes.
           </p>
         </div>
 
@@ -740,6 +747,47 @@ export function ChromeWidgetBuilder({
                                         onChange={(e) =>
                                           updateHeaderWidget(widget.id, { url: e.target.value })
                                         }
+                                        className="w-full min-h-[34px] px-2.5 rounded border border-slate-300 bg-white text-xs text-slate-900 font-mono"
+                                      />
+                                    </div>
+                                  </>
+                                )}
+
+                                {widget.type === 'announcement' && (
+                                  <>
+                                    <div className="space-y-1">
+                                      <label
+                                        htmlFor={`hdr-announce-label-${widget.id}`}
+                                        className="text-[11px] font-medium text-slate-600 block"
+                                      >
+                                        Announcement Text (supports [pf_date] &amp; [pf_year])
+                                      </label>
+                                      <input
+                                        id={`hdr-announce-label-${widget.id}`}
+                                        type="text"
+                                        value={widget.label || ''}
+                                        onChange={(e) =>
+                                          updateHeaderWidget(widget.id, { label: e.target.value })
+                                        }
+                                        placeholder="Now booking projects · [pf_date format='M j, Y']"
+                                        className="w-full min-h-[34px] px-2.5 rounded border border-slate-300 bg-white text-xs text-slate-900"
+                                      />
+                                    </div>
+                                    <div className="space-y-1">
+                                      <label
+                                        htmlFor={`hdr-announce-url-${widget.id}`}
+                                        className="text-[11px] font-medium text-slate-600 block"
+                                      >
+                                        Optional Link URL
+                                      </label>
+                                      <input
+                                        id={`hdr-announce-url-${widget.id}`}
+                                        type="text"
+                                        value={widget.url || ''}
+                                        onChange={(e) =>
+                                          updateHeaderWidget(widget.id, { url: e.target.value })
+                                        }
+                                        placeholder="#contact or /announcements"
                                         className="w-full min-h-[34px] px-2.5 rounded border border-slate-300 bg-white text-xs text-slate-900 font-mono"
                                       />
                                     </div>
@@ -1388,6 +1436,129 @@ export function ChromeWidgetBuilder({
                                     </select>
                                   </div>
                                 )}
+
+                                {widget.type === 'copyright' && (() => {
+                                  const tpl = buildCopyrightShortcodeTemplate(widget);
+                                  const resolvedPrimary = evaluateDynamicWidgetShortcodes(
+                                    tpl.primaryLine,
+                                    {
+                                      siteName,
+                                      startYear: widget.startYear,
+                                      dateFormat: widget.dateFormat,
+                                    },
+                                  );
+                                  const resolvedDate = tpl.dateLine
+                                    ? evaluateDynamicWidgetShortcodes(tpl.dateLine, {
+                                        siteName,
+                                        startYear: widget.startYear,
+                                        dateFormat: widget.dateFormat,
+                                      })
+                                    : '';
+                                  return (
+                                    <div className="space-y-2.5">
+                                      <div className="space-y-1">
+                                        <label
+                                          htmlFor={`ftr-copy-tpl-${widget.id}`}
+                                          className="text-[11px] font-medium text-slate-600 block"
+                                        >
+                                          Copyright &amp; Shortcode Template
+                                        </label>
+                                        <textarea
+                                          id={`ftr-copy-tpl-${widget.id}`}
+                                          rows={2}
+                                          value={widget.text ?? '© [pf_year] [pf_site_name]. All rights reserved.'}
+                                          onChange={(e) =>
+                                            updateFooterWidget(widget.id, { text: e.target.value })
+                                          }
+                                          placeholder="© [pf_year] [pf_site_name]. All rights reserved."
+                                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white text-xs text-slate-900 font-mono"
+                                        />
+                                        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                          {COPYRIGHT_SHORTCODE_TOKENS.map((item) => (
+                                            <button
+                                              key={item.token}
+                                              type="button"
+                                              title={item.description}
+                                              onClick={() => {
+                                                const current = (widget.text || '').trim();
+                                                const nextText = current
+                                                  ? `${current} ${item.token}`
+                                                  : item.token;
+                                                updateFooterWidget(widget.id, { text: nextText });
+                                              }}
+                                              className="min-h-[28px] px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:border-blue-500 hover:bg-blue-50 text-[11px] font-mono text-slate-700 hover:text-blue-800 whitespace-nowrap shrink-0 cursor-pointer"
+                                            >
+                                              + {item.token}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      </div>
+
+                                      <div className="grid grid-cols-2 gap-1.5">
+                                        <div className="space-y-1">
+                                          <label
+                                            htmlFor={`ftr-copy-start-${widget.id}`}
+                                            className="text-[11px] font-medium text-slate-600 block"
+                                          >
+                                            Start Year (optional)
+                                          </label>
+                                          <input
+                                            id={`ftr-copy-start-${widget.id}`}
+                                            type="text"
+                                            inputMode="numeric"
+                                            maxLength={4}
+                                            value={widget.startYear || ''}
+                                            onChange={(e) =>
+                                              updateFooterWidget(widget.id, {
+                                                startYear: e.target.value.replace(/[^0-9]/g, '').slice(0, 4),
+                                              })
+                                            }
+                                            placeholder="e.g. 2020"
+                                            className="w-full min-h-[34px] px-2.5 rounded border border-slate-300 bg-white text-xs font-mono tabular-nums text-slate-900"
+                                          />
+                                        </div>
+                                        <div className="space-y-1">
+                                          <label
+                                            htmlFor={`ftr-copy-datefmt-${widget.id}`}
+                                            className="text-[11px] font-medium text-slate-600 block"
+                                          >
+                                            Live Date Line
+                                          </label>
+                                          <select
+                                            id={`ftr-copy-datefmt-${widget.id}`}
+                                            value={widget.dateFormat || 'F j, Y'}
+                                            onChange={(e) =>
+                                              updateFooterWidget(widget.id, {
+                                                dateFormat: e.target.value as CopyrightDateFormat,
+                                              })
+                                            }
+                                            className="w-full min-h-[34px] px-2 rounded border border-slate-300 bg-white text-xs text-slate-900"
+                                          >
+                                            {COPYRIGHT_DATE_FORMATS.map((fmt) => (
+                                              <option key={fmt.value} value={fmt.value}>
+                                                {fmt.label}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                      </div>
+
+                                      <div className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 space-y-0.5">
+                                        <div className="text-[10px] font-medium text-slate-500">
+                                          Live Shortcode Output
+                                        </div>
+                                        <div className="text-xs text-slate-900 tabular-nums">
+                                          {resolvedPrimary}
+                                        </div>
+                                        {resolvedDate && (
+                                          <div className="text-[11px] text-slate-500 tabular-nums">
+                                            {resolvedDate}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
 
                                 {widget.type === 'custom-widget' && (
                                   <div className="space-y-2">

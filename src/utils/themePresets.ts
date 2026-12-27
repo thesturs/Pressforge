@@ -1,5 +1,4 @@
 import type { StarterBriefPreset, WordPressThemeBlueprint } from '../types/theme';
-import { buildDefaultMegaMenuFromBlueprint } from './megaMenu';
 import { TYPOGRAPHY_PAIRINGS } from './typographyPairings';
 
 export const FONT_PAIRINGS = TYPOGRAPHY_PAIRINGS;
@@ -9,7 +8,7 @@ export const STARTER_BRIEF_PRESETS: StarterBriefPreset[] = [
     id: 'architecture',
     label: 'Nordic Architecture',
     industry: 'Architecture & Spatial Design',
-    layoutStyle: 'asymmetric-split',
+    layoutStyle: 'full-width-hero-slider',
     brief:
       'Build an architectural studio WordPress theme with pale travertine canvas, deep charcoal typography, warm bronze accents, a full-bleed SlideStudio Pro portfolio showcase hero, a 3-column recent posts & field notes grid, and a FormaForge private consultation inquiry form.',
   },
@@ -55,7 +54,7 @@ export const DEFAULT_THEME_BLUEPRINT: WordPressThemeBlueprint = {
     'accessible-ready',
     'responsive',
   ],
-  layoutStyle: 'asymmetric-split',
+  layoutStyle: 'full-width-hero-slider',
   navItems: ['Home', 'Blog', 'Shop', 'Courses', 'Contact Us'],
   colors: {
     background: '#FAF9F7',
@@ -91,6 +90,7 @@ export const DEFAULT_THEME_BLUEPRINT: WordPressThemeBlueprint = {
     announcementText: 'Now booking Q2 commissions · Complimentary studio consultations available.',
     showHeaderSearch: false,
     showHeaderCart: true,
+    showHeaderDarkToggle: false,
     footerColumns: 3,
     showFooterNewsletter: true,
   },
@@ -320,18 +320,6 @@ export const DEFAULT_THEME_BLUEPRINT: WordPressThemeBlueprint = {
           enabled: true,
           isCoreSuite: true,
         },
-        {
-          id: 'blockcraft-pro',
-          name: 'Blockcraft Pro',
-          slug: 'blockcraft-pro',
-          pluginFile: 'blockcraft-pro/blockcraft-pro.php',
-          description: 'Advanced WordPress block library and section builder.',
-          sourceType: 'url',
-          sourceUrl: '',
-          required: false,
-          enabled: true,
-          isCoreSuite: true,
-        },
       ],
     },
   },
@@ -386,8 +374,6 @@ export const DEFAULT_THEME_BLUEPRINT: WordPressThemeBlueprint = {
       fieldHelpers: true,
     },
   },
-  updatedAt: '2026-12-25T09:15:00.000Z',
+  updatedAt: '2026-12-26T10:25:00.000Z',
 };
-
-DEFAULT_THEME_BLUEPRINT.megaMenu = buildDefaultMegaMenuFromBlueprint(DEFAULT_THEME_BLUEPRINT);
 

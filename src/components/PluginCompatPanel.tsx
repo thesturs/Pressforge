@@ -10,7 +10,6 @@ import {
   resolveRecentPostsConfig,
   resolveSeoConfig,
 } from '../utils/sanitizers';
-import { resolveEffectiveMegaMenu } from '../utils/megaMenu';
 import { getThemeUpdaterResolvedDetails } from '../utils/wpThemeUpdaterGenerator';
 
 interface PluginCompatPanelProps {
@@ -40,10 +39,6 @@ export function PluginCompatPanel({
   const rp = resolveRecentPostsConfig(blueprint.recentPostsConfig);
   const logoCfg = resolveBrandLogoConfig(blueprint.chrome);
   const brandMonogram = deriveBrandMonogram(blueprint.themeName);
-  const megaCfg = resolveEffectiveMegaMenu(blueprint);
-  const megaParentCount = megaCfg.items.filter(
-    (item) => item.parentId === null && item.isMegaMenu,
-  ).length;
   const k = resolveKadenceConfig(blueprint.ecosystem);
   const seo = resolveSeoConfig(blueprint.ecosystem);
   const cf = resolveCustomFieldsConfig(blueprint.ecosystem);
@@ -99,17 +94,6 @@ export function PluginCompatPanel({
       actionLabel: 'Inspect PHP',
       summary:
         'Registers Kadence-style Top/Main/Bottom header rows, Mobile Drawer support, and Top/Middle/Bottom footer rows bridged directly to your Navigation & Footer Widget Builder.',
-    },
-    {
-      name: 'Native WordPress Mega Menu & Widget Areas',
-      enabled: megaCfg.enabled,
-      supportKey: `inc/mega-menu.php (${megaCfg.triggerMode} · ${megaParentCount} active panels)`,
-      binding: 'Appearance -> Menus custom fields + Walker_Nav_Menu + mega-menu-1..4 sidebars',
-      cssScope: '.pf-mega-panel, .pf-mega-grid, .pf-mega-promo, .pf-mega-widget-slot',
-      targetFile: 'inc/mega-menu.php',
-      actionLabel: 'Inspect PHP',
-      summary:
-        'Automatically enabled and seeded from current published pages with nested 2–4 column Mega Menus, inline SVG icons, badges, descriptions, featured image cards, promo cards, and live dynamic_sidebar() widget areas (mega-menu-1..4)—zero external Mega Menu plugin needed.',
     },
     {
       name: 'Modular Components & Hooks',
@@ -193,12 +177,12 @@ export function PluginCompatPanel({
       name: 'Standard front-page.php Full-Width Hero & Page Title Band',
       enabled: true,
       supportKey: 'front-page.php + homepage-hero sidebar + page-title-band.php',
-      binding: 'Appearance > Widgets > Homepage Full-Width Hero Slider + SlideStudio Pro fallback',
-      cssScope: '.pf-front-hero-fullwidth (Home Only) · .pf-page-title-band (Standard Pages)',
+      binding: 'Appearance > Widgets > Homepage Full-Width Hero Slider + SlideStudio Pro edge-to-edge placeholder',
+      cssScope: '.pf-front-hero-fullwidth--slider-stage (Home Only) · .pf-page-title-band (Standard Pages)',
       targetFile: 'front-page.php',
       actionLabel: 'Inspect PHP',
       summary:
-        'Uses standard WordPress Template Hierarchy in Hybrid PHP mode so front-page.php renders the full-width Homepage Hero Slider widget area (with SlideStudio Pro fallback) exclusively on the homepage, while page.php, home.php, and page-contact-us.php share the unified header, navigation, and Page Title Band with zero hero slider.',
+        'Defaults to the edge-to-edge Full-Width Hero Slider layout in Hybrid PHP mode so front-page.php renders the Homepage Full-Width Hero Slider widget area or SlideStudio Pro placeholder stage exclusively on the homepage, while page.php, home.php, and page-contact-us.php share the unified header, navigation, and Page Title Band with zero hero slider.',
     },
   ];
 
@@ -208,10 +192,10 @@ export function PluginCompatPanel({
       enabled: ss.enabled,
       supportKey: 'slidestudio-pro',
       binding: `[${ss.shortcodeTag} id="hero"]`,
-      cssScope: `.${ss.cssPrefix}-*`,
+      cssScope: `.${ss.cssPrefix}-*, .${ss.cssPrefix}-container--fullwidth`,
       targetFile: 'template-parts/hero-slidestudio.php',
       actionLabel: 'Inspect PHP',
-      summary: `Responsive ${ss.aspectRatio} hero stage (${ss.heroHeightMode}), orientation-change refresh hook in theme.js, and theme-token caption & control styling.`,
+      summary: `Default full-width homepage hero slider placeholder (${ss.aspectRatio}, ${ss.heroHeightMode}) that auto-executes [${ss.shortcodeTag} id="hero"] edge-to-edge when active and displays a polished visual placeholder before activation.`,
     },
     {
       name: 'Native WordPress Recent Posts Grid',

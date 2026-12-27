@@ -1,5 +1,18 @@
-import type { GeneratedThemeFile, WordPressThemeBlueprint } from '../types/theme';
+import type {
+  FooterWidgetItem,
+  GeneratedThemeFile,
+  HeaderWidgetItem,
+  HeaderWidgetZone,
+  WordPressThemeBlueprint,
+} from '../types/theme';
 import {
+  buildCopyrightShortcodeTemplate,
+  resolveEffectiveFooterWidgets,
+  resolveEffectiveHeaderWidgets,
+  sanitizeWidgetUrl,
+} from './chromeWidgets';
+import {
+  escapeHtml,
   escapePhpSingleQuoted,
   resolveCustomFieldsConfig,
   resolveHeaderHeightConfig,
@@ -9,7 +22,6 @@ import {
 } from './sanitizers';
 import { buildGoogleFontsCssUrl, getFontFallbackStack } from './typographyPairings';
 import { deriveKadencePalette } from './kadencePalette';
-import { generateWpStarterMegaMenuSeedPhp } from './wpMegaMenuGenerator';
 
 function makeFile(
   path: string,
@@ -575,7 +587,7 @@ if ( ! function_exists( '${fn}_get_header_builder_rows' ) ) {
 	 */
 	function ${fn}_get_header_builder_rows() {
 		return array(
-			'top'           => (bool) get_theme_mod( '${fn}_header_top_row', ${hr.topRowEnabled ? 'true' : 'false'} ),
+			'top'           => (bool) get_theme_mod( '${fn}_header_top_row', ${hr.topRowEnabled || bp.chrome.showAnnouncementBar ? 'true' : 'false'} ),
 			'main'          => (bool) get_theme_mod( '${fn}_header_main_row', ${hr.mainRowEnabled ? 'true' : 'false'} ),
 			'bottom'        => (bool) get_theme_mod( '${fn}_header_bottom_row', ${hr.bottomRowEnabled ? 'true' : 'false'} ),
 			'mobile_drawer' => (bool) get_theme_mod( '${fn}_mobile_drawer', ${hr.mobileDrawerEnabled ? 'true' : 'false'} ),
@@ -585,13 +597,13 @@ if ( ! function_exists( '${fn}_get_header_builder_rows' ) ) {
 
 if ( ! function_exists( '${fn}_get_footer_builder_rows' ) ) {
 	/**
-	 * Return active 3-row footer builder visibility map.
+	 * Return active footer builder row visibility map (100% widget-driven).
 	 */
 	function ${fn}_get_footer_builder_rows() {
 		return array(
 			'top'    => (bool) get_theme_mod( '${fn}_footer_top_row', ${fr.topRowEnabled ? 'true' : 'false'} ),
 			'middle' => (bool) get_theme_mod( '${fn}_footer_middle_row', ${fr.middleRowEnabled ? 'true' : 'false'} ),
-			'bottom' => (bool) get_theme_mod( '${fn}_footer_bottom_row', ${fr.bottomRowEnabled ? 'true' : 'false'} ),
+			'bottom' => (bool) get_theme_mod( '${fn}_footer_bottom_row', false ),
 		);
 	}
 }
@@ -1295,8 +1307,66 @@ if ( ! function_exists( '${fn}_provision_starter_pages_and_menu' ) ) {
               ? `// LearnDash courses archive resolved automatically via ${fn}_get_page_url( 'courses' ).`
               : '// LearnDash disabled in Studio build.'
           }
-					if ( function_exists( '${fn}_seed_primary_mega_menu' ) ) {
-						${fn}_seed_primary_mega_menu( $menu_id, $page_map );
+					$starter_menu_entries = array(
+						array(
+							'title'     => __( 'Home', '${slug}' ),
+							'object_id' => $home_id,
+							'url'       => home_url( '/' ),
+						),
+						array(
+							'title'     => __( 'Blog', '${slug}' ),
+							'object_id' => $blog_id,
+							'url'       => ${fn}_get_page_url( 'blog' ),
+						),
+						${
+              wooEnabled
+                ? `array(
+							'title'     => __( 'Shop', '${slug}' ),
+							'object_id' => ! empty( $page_map['shop'] ) ? $page_map['shop'] : 0,
+							'url'       => ${fn}_get_page_url( 'shop' ),
+						),`
+                : ''
+            }
+						${
+              ldEnabled
+                ? `array(
+							'title'     => __( 'Courses', '${slug}' ),
+							'object_id' => 0,
+							'url'       => ${fn}_get_page_url( 'courses' ),
+						),`
+                : ''
+            }
+						array(
+							'title'     => __( 'Contact Us', '${slug}' ),
+							'object_id' => $contact_id,
+							'url'       => ${fn}_get_page_url( 'contact' ),
+						),
+					);
+					foreach ( $starter_menu_entries as $entry ) {
+						if ( ! empty( $entry['object_id'] ) ) {
+							wp_update_nav_menu_item(
+								$menu_id,
+								0,
+								array(
+									'menu-item-title'     => $entry['title'],
+									'menu-item-object'    => 'page',
+									'menu-item-object-id' => absint( $entry['object_id'] ),
+									'menu-item-type'      => 'post_type',
+									'menu-item-status'    => 'publish',
+								)
+							);
+						} else {
+							wp_update_nav_menu_item(
+								$menu_id,
+								0,
+								array(
+									'menu-item-title'  => $entry['title'],
+									'menu-item-url'    => esc_url_raw( $entry['url'] ),
+									'menu-item-type'   => 'custom',
+									'menu-item-status' => 'publish',
+								)
+							);
+						}
 					}
 				}
 
@@ -1310,20 +1380,19 @@ if ( ! function_exists( '${fn}_provision_starter_pages_and_menu' ) ) {
 
 	}
 }
-${generateWpStarterMegaMenuSeedPhp(bp, fn, slug)}
 
-if ( ! function_exists( '${fn}_insert_block_widget_if_empty' ) ) {
+if ( ! function_exists( '${fn}_insert_block_widgets_if_empty' ) ) {
 	/**
-	 * Idempotently seed a WordPress Block widget into an empty widget area.
+	 * Idempotently seed an ordered list of standard WordPress Block widgets into an empty widget area.
 	 * Never touches a sidebar that already contains any active widget.
 	 *
-	 * @param string $sidebar_id    Registered sidebar ID (e.g. 'homepage-hero', 'footer-1').
-	 * @param string $block_markup  Gutenberg block HTML markup.
-	 * @return bool True when a widget was inserted, false when skipped.
+	 * @param string   $sidebar_id     Registered sidebar ID (e.g. 'header-left', 'footer-1').
+	 * @param string[] $block_markups  Ordered array of Gutenberg block widget markup strings.
+	 * @return bool True when one or more widgets were inserted, false when skipped.
 	 */
-	function ${fn}_insert_block_widget_if_empty( $sidebar_id, $block_markup ) {
+	function ${fn}_insert_block_widgets_if_empty( $sidebar_id, $block_markups ) {
 		$sidebar_id = sanitize_key( (string) $sidebar_id );
-		if ( '' === $sidebar_id || '' === trim( (string) $block_markup ) ) {
+		if ( '' === $sidebar_id || ! is_array( $block_markups ) || empty( $block_markups ) ) {
 			return false;
 		}
 
@@ -1348,49 +1417,270 @@ if ( ! function_exists( '${fn}_insert_block_widget_if_empty' ) ) {
 			}
 		}
 
-		$block_widgets[ $next_index ] = array(
-			'content' => wp_kses_post( $block_markup ),
-		);
+		$assigned = array();
+		foreach ( $block_markups as $markup ) {
+			$content = trim( (string) $markup );
+			if ( '' === $content ) {
+				continue;
+			}
+			$block_widgets[ $next_index ] = array(
+				'content' => $content,
+			);
+			$assigned[] = 'block-' . $next_index;
+			$next_index++;
+		}
+
+		if ( empty( $assigned ) ) {
+			return false;
+		}
+
 		$block_widgets['_multiwidget'] = 1;
 		update_option( 'widget_block', $block_widgets );
 
-		$sidebars[ $sidebar_id ] = array( 'block-' . $next_index );
+		$sidebars[ $sidebar_id ] = $assigned;
 		update_option( 'sidebars_widgets', $sidebars );
 
 		return true;
 	}
 }
 
+if ( ! function_exists( '${fn}_insert_block_widget_if_empty' ) ) {
+	/**
+	 * Single-widget helper wrapping ${fn}_insert_block_widgets_if_empty().
+	 *
+	 * @param string $sidebar_id    Registered sidebar ID (e.g. 'homepage-hero', 'footer-1').
+	 * @param string $block_markup  Gutenberg block HTML markup.
+	 * @return bool True when a widget was inserted, false when skipped.
+	 */
+	function ${fn}_insert_block_widget_if_empty( $sidebar_id, $block_markup ) {
+		return ${fn}_insert_block_widgets_if_empty( $sidebar_id, array( (string) $block_markup ) );
+	}
+}
+
 if ( ! function_exists( '${fn}_seed_starter_widgets' ) ) {
 	/**
-	 * Non-destructively populate empty Homepage Hero and Footer widget areas on fresh installs.
+	 * Non-destructively populate empty Header Zones, Homepage Hero, and Footer Columns
+	 * with individual editable standard WordPress Block widgets on theme activation.
 	 */
 	function ${fn}_seed_starter_widgets() {
-		$hero_markup = ${
-      bp.plugins.slideStudioPro.enabled
-        ? `'<!-- wp:shortcode -->[${escapePhpSingleQuoted(bp.plugins.slideStudioPro.shortcodeTag)} id="hero"]<!-- /wp:shortcode -->'`
-        : `'<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:heading {"level":1} --><h1>${escapePhpSingleQuoted(bp.hero.headline)}</h1><!-- /wp:heading --><!-- wp:paragraph --><p>${safeHeroSummary}</p><!-- /wp:paragraph --></div><!-- /wp:group -->'`
-    };
-		${fn}_insert_block_widget_if_empty( 'homepage-hero', $hero_markup );
+${(() => {
+  const headerWidgets = resolveEffectiveHeaderWidgets(
+    bp.chrome,
+    bp.navItems,
+    bp.darkMode.strategy !== 'off',
+  );
+  const footerWidgets = resolveEffectiveFooterWidgets(bp.chrome, bp.navItems);
 
-		$footer_blocks = array(
-			'footer-1' => '<!-- wp:heading {"level":3} --><h3>${safeThemeName}</h3><!-- /wp:heading --><!-- wp:paragraph --><p>${escapePhpSingleQuoted(bp.footerTagline)}</p><!-- /wp:paragraph -->',
-			'footer-2' => '<!-- wp:heading {"level":3} --><h3>' . esc_html__( 'Explore', '${slug}' ) . '</h3><!-- /wp:heading --><!-- wp:list --><ul><li><a href="' . esc_url( ${fn}_get_page_url( 'home' ) ) . '">' . esc_html__( 'Home', '${slug}' ) . '</a></li><li><a href="' . esc_url( ${fn}_get_page_url( 'blog' ) ) . '">' . esc_html__( 'Blog', '${slug}' ) . '</a></li><li><a href="' . esc_url( ${fn}_get_page_url( 'contact-us' ) ) . '">' . esc_html__( 'Contact Us', '${slug}' ) . '</a></li></ul><!-- /wp:list -->',
-			'footer-3' => '<!-- wp:heading {"level":3} --><h3>' . esc_html__( 'Get in Touch', '${slug}' ) . '</h3><!-- /wp:heading --><!-- wp:paragraph --><p>${safeContactSub}</p><!-- /wp:paragraph -->',
-			'footer-4' => '<!-- wp:heading {"level":3} --><h3>' . esc_html__( 'Latest Updates', '${slug}' ) . '</h3><!-- /wp:heading --><!-- wp:latest-posts {"postsToShow":3} /-->',
-		);
+  const buildHeaderBlockMarkup = (widget: HeaderWidgetItem): string | null => {
+    switch (widget.type) {
+      case 'brand':
+        return '<!-- wp:shortcode -->[pf_site_brand]<!-- /wp:shortcode -->';
+      case 'nav-menu': {
+        const style = widget.styleVariant === 'underline' ? 'underline' : 'inline';
+        return `<!-- wp:shortcode -->[pf_primary_nav style="${style}"]<!-- /wp:shortcode -->`;
+      }
+      case 'cta-button': {
+        const safeUrl = escapeHtml(sanitizeWidgetUrl(widget.url, '#contact'));
+        const safeLabel = escapeHtml(widget.label || 'Get Started');
+        const isOutline = widget.styleVariant === 'outline';
+        const btnCls = isOutline
+          ? 'wp-block-button__link wp-element-button site-header__cta site-header__cta--outline'
+          : 'wp-block-button__link wp-element-button site-header__cta';
+        return `<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="${btnCls}" data-pf-header-utility="true" href="${safeUrl}">${safeLabel}</a></div><!-- /wp:button --></div><!-- /wp:buttons -->`;
+      }
+      case 'search': {
+        const style = widget.styleVariant === 'inline' ? 'inline' : 'outline';
+        const safeLabel = escapeHtml(widget.label || 'Search').replace(/"/g, '');
+        return `<!-- wp:shortcode -->[pf_header_search style="${style}" label="${safeLabel}"]<!-- /wp:shortcode -->`;
+      }
+      case 'cart': {
+        const safeLabel = escapeHtml(widget.label || 'Cart').replace(/"/g, '');
+        return `<!-- wp:shortcode -->[pf_woo_cart label="${safeLabel}"]<!-- /wp:shortcode -->`;
+      }
+      case 'dark-toggle':
+        return '<!-- wp:shortcode -->[pf_dark_toggle]<!-- /wp:shortcode -->';
+      case 'social-links': {
+        const channels =
+          widget.items && widget.items.length > 0 ? widget.items : ['Instagram', 'LinkedIn'];
+        const linksHtml = channels
+          .map((ch) => `<a href="#contact">${escapeHtml(ch)}</a>`)
+          .join(' ');
+        return `<!-- wp:paragraph {"className":"site-header__social"} --><p class="site-header__social" data-pf-header-utility="true">${linksHtml}</p><!-- /wp:paragraph -->`;
+      }
+      case 'contact-info': {
+        const safeUrl = escapeHtml(sanitizeWidgetUrl(widget.url, '#contact'));
+        const safeLabel = escapeHtml(widget.label || 'hello@studio.example');
+        return `<!-- wp:paragraph {"className":"site-header__contact"} --><p class="site-header__contact" data-pf-header-utility="true"><a href="${safeUrl}">${safeLabel}</a></p><!-- /wp:paragraph -->`;
+      }
+      case 'announcement': {
+        const safeLabel = escapeHtml(widget.label || 'Now booking new projects · [pf_date format="M j, Y"]');
+        const href = widget.url ? escapeHtml(sanitizeWidgetUrl(widget.url, '')) : '';
+        const inner = href ? `<a href="${href}">${safeLabel}</a>` : safeLabel;
+        return `<!-- wp:paragraph {"className":"site-header__announcement"} --><p class="site-header__announcement" data-pf-header-utility="true">${inner}</p><!-- /wp:paragraph -->`;
+      }
+      case 'custom-slot': {
+        const sc = (widget.shortcode || '').trim();
+        if (sc.startsWith('[') && sc.endsWith(']')) {
+          return `<!-- wp:shortcode -->${escapeHtml(sc)}<!-- /wp:shortcode -->`;
+        }
+        return `<!-- wp:paragraph {"className":"site-header__custom-slot"} --><p class="site-header__custom-slot" data-pf-header-utility="true">${escapeHtml(widget.label || 'Header Widget Slot')}</p><!-- /wp:paragraph -->`;
+      }
+    }
+  };
 
-		$max_cols = ${bp.chrome.footerColumns};
-		for ( $col = 1; $col <= $max_cols; $col++ ) {
-			$col_id = 'footer-' . $col;
-			if ( isset( $footer_blocks[ $col_id ] ) ) {
-				${fn}_insert_block_widget_if_empty( $col_id, $footer_blocks[ $col_id ] );
-			}
-		}
+  const buildFooterBlockMarkup = (widget: FooterWidgetItem): string => {
+    switch (widget.type) {
+      case 'brand-bio': {
+        const bioText = escapeHtml(widget.text || bp.footerTagline);
+        return `<!-- wp:heading {"level":3,"className":"site-footer__heading"} --><h3 class="wp-block-heading site-footer__heading">[pf_site_name]</h3><!-- /wp:heading --><!-- wp:paragraph --><p>${bioText}</p><!-- /wp:paragraph -->`;
+      }
+      case 'link-list': {
+        const heading = escapeHtml(widget.title || 'Explore');
+        const links =
+          widget.links && widget.links.length > 0
+            ? widget.links
+            : bp.navItems.slice(0, 4).map((label) => ({
+                label,
+                url: `#${label.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'section'}`,
+              }));
+        const itemsHtml = links
+          .map(
+            (link) =>
+              `<li><a href="${escapeHtml(sanitizeWidgetUrl(link.url, '#preview-top'))}">${escapeHtml(link.label)}</a></li>`,
+          )
+          .join('');
+        return `<!-- wp:heading {"level":3,"className":"site-footer__heading"} --><h3 class="wp-block-heading site-footer__heading">${heading}</h3><!-- /wp:heading --><!-- wp:list {"className":"site-footer__links"} --><ul class="site-footer__links">${itemsHtml}</ul><!-- /wp:list -->`;
+      }
+      case 'newsletter': {
+        const heading = escapeHtml(widget.title || 'Newsletter');
+        const copy = widget.text
+          ? `<!-- wp:paragraph --><p>${escapeHtml(widget.text)}</p><!-- /wp:paragraph -->`
+          : '';
+        const placeholder = escapeHtml(widget.placeholder || 'Subscribe for updates...');
+        const btnLabel = escapeHtml(widget.buttonLabel || 'Subscribe');
+        return `<!-- wp:heading {"level":3,"className":"site-footer__heading"} --><h3 class="wp-block-heading site-footer__heading">${heading}</h3><!-- /wp:heading -->${copy}<!-- wp:html --><form class="site-footer__newsletter" method="post" action="#contact"><input type="email" name="email" placeholder="${placeholder}" aria-label="Email address" required /><button type="submit" class="pf-btn pf-btn--primary">${btnLabel}</button></form><!-- /wp:html -->`;
+      }
+      case 'contact-card': {
+        const heading = escapeHtml(widget.title || 'Contact');
+        const rows: string[] = [];
+        if (widget.email) {
+          const email = escapeHtml(widget.email);
+          rows.push(`<li><a href="mailto:${email}">${email}</a></li>`);
+        }
+        if (widget.phone) {
+          const phone = escapeHtml(widget.phone);
+          const phoneHref = escapeHtml(widget.phone.replace(/[^0-9+]/g, ''));
+          rows.push(`<li><a href="tel:${phoneHref}">${phone}</a></li>`);
+        }
+        if (widget.address) {
+          rows.push(`<li>${escapeHtml(widget.address)}</li>`);
+        }
+        return `<!-- wp:heading {"level":3,"className":"site-footer__heading"} --><h3 class="wp-block-heading site-footer__heading">${heading}</h3><!-- /wp:heading --><!-- wp:list {"className":"site-footer__contact"} --><ul class="site-footer__contact">${rows.join('')}</ul><!-- /wp:list -->`;
+      }
+      case 'social-links': {
+        const heading = escapeHtml(widget.title || 'Follow Us');
+        const channels =
+          widget.socialChannels && widget.socialChannels.length > 0
+            ? widget.socialChannels
+            : ['Instagram', 'LinkedIn', 'X'];
+        const linksHtml = channels
+          .map((ch) => `<a href="#contact">${escapeHtml(ch)}</a>`)
+          .join(' ');
+        return `<!-- wp:heading {"level":3,"className":"site-footer__heading"} --><h3 class="wp-block-heading site-footer__heading">${heading}</h3><!-- /wp:heading --><!-- wp:paragraph {"className":"site-footer__social"} --><p class="site-footer__social">${linksHtml}</p><!-- /wp:paragraph -->`;
+      }
+      case 'cta-card': {
+        const heading = escapeHtml(widget.title || 'Start a Project');
+        const copy = widget.text
+          ? `<!-- wp:paragraph --><p>${escapeHtml(widget.text)}</p><!-- /wp:paragraph -->`
+          : '';
+        const btnLabel = escapeHtml(widget.buttonLabel || 'Get in Touch');
+        const btnUrl = escapeHtml(sanitizeWidgetUrl(widget.buttonUrl, '#contact'));
+        return `<!-- wp:group {"className":"site-footer__cta-card"} --><div class="wp-block-group site-footer__cta-card"><!-- wp:heading {"level":3,"className":"site-footer__heading"} --><h3 class="wp-block-heading site-footer__heading">${heading}</h3><!-- /wp:heading -->${copy}<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button pf-btn pf-btn--primary" href="${btnUrl}">${btnLabel}</a></div><!-- /wp:button --></div><!-- /wp:buttons --></div><!-- /wp:group -->`;
+      }
+      case 'recent-posts': {
+        const heading = escapeHtml(widget.title || 'Latest Posts');
+        const count = widget.postCount ?? 3;
+        return `<!-- wp:heading {"level":3,"className":"site-footer__heading"} --><h3 class="wp-block-heading site-footer__heading">${heading}</h3><!-- /wp:heading --><!-- wp:latest-posts {"postsToShow":${count}} /-->`;
+      }
+      case 'copyright': {
+        const escapeShortcodeNode = (raw: string) =>
+          raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const tpl = buildCopyrightShortcodeTemplate(widget);
+        const primaryEsc = escapeShortcodeNode(tpl.primaryLine);
+        const datePart = tpl.dateLine
+          ? `<!-- wp:paragraph {"className":"site-footer__copyright-date"} --><p class="site-footer__copyright-date">${escapeShortcodeNode(tpl.dateLine)}</p><!-- /wp:paragraph -->`
+          : '';
+        return `<!-- wp:group {"className":"site-footer__copyright"} --><div class="wp-block-group site-footer__copyright"><!-- wp:paragraph --><p>${primaryEsc}</p><!-- /wp:paragraph -->${datePart}</div><!-- /wp:group -->`;
+      }
+      case 'custom-widget': {
+        const escapeShortcodeNode = (raw: string) =>
+          raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const heading = escapeHtml(widget.title || 'Custom Widget');
+        const copy = widget.text
+          ? `<!-- wp:paragraph --><p>${escapeShortcodeNode(widget.text)}</p><!-- /wp:paragraph -->`
+          : '';
+        const sc = (widget.shortcode || '').trim();
+        const scOut =
+          sc.startsWith('[') && sc.endsWith(']')
+            ? `<!-- wp:shortcode -->${escapeShortcodeNode(sc)}<!-- /wp:shortcode -->`
+            : '';
+        return `<!-- wp:heading {"level":3,"className":"site-footer__heading"} --><h3 class="wp-block-heading site-footer__heading">${heading}</h3><!-- /wp:heading -->${copy}${scOut}`;
+      }
+    }
+  };
 
-		if ( function_exists( '${fn}_seed_mega_menu_widget_areas' ) ) {
-			${fn}_seed_mega_menu_widget_areas();
-		}
+  const lines: string[] = [];
+
+  // 1. Header Top Row announcement widget when announcement bar is enabled
+  if (bp.chrome.showAnnouncementBar && bp.chrome.announcementText.trim()) {
+    const safeAnnounce = bp.chrome.announcementText
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const announceMarkup = `<!-- wp:paragraph {"className":"pf-announcement-bar"} --><p class="pf-announcement-bar">${safeAnnounce}</p><!-- /wp:paragraph -->`;
+    lines.push(
+      `\t\t${fn}_insert_block_widgets_if_empty( 'header-top-row', array( '${escapePhpSingleQuoted(announceMarkup)}' ) );`,
+    );
+  }
+
+  // 2. Header Zones (header-left, header-center, header-right)
+  (['left', 'center', 'right'] as HeaderWidgetZone[]).forEach((zone) => {
+    const blocks = headerWidgets
+      .filter((w) => w.zone === zone)
+      .map(buildHeaderBlockMarkup)
+      .filter((b): b is string => Boolean(b));
+    if (blocks.length > 0) {
+      lines.push(
+        `\t\t${fn}_insert_block_widgets_if_empty( 'header-${zone}', array(\n${blocks.map((b) => `\t\t\t'${escapePhpSingleQuoted(b)}',`).join('\n')}\n\t\t) );`,
+      );
+    }
+  });
+
+  // 3. Homepage Full-Width Hero Slider widget area
+  if (bp.plugins.slideStudioPro.enabled) {
+    lines.push(`\t\tif ( function_exists( '${fn}_is_slidestudio_active' ) && ${fn}_is_slidestudio_active() ) {
+\t\t\t$hero_markup = '<!-- wp:shortcode -->[${escapePhpSingleQuoted(bp.plugins.slideStudioPro.shortcodeTag)} id="hero"]<!-- /wp:shortcode -->';
+\t\t\t${fn}_insert_block_widget_if_empty( 'homepage-hero', $hero_markup );
+\t\t}`);
+  } else {
+    lines.push(`\t\t$hero_markup = '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:heading {"level":1} --><h1>${escapePhpSingleQuoted(bp.hero.headline)}</h1><!-- /wp:heading --><!-- wp:paragraph --><p>${safeHeroSummary}</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+\t\t${fn}_insert_block_widget_if_empty( 'homepage-hero', $hero_markup );`);
+  }
+
+  // 4. Footer Columns (footer-1 .. footer-N) including Dynamic Copyright & Date shortcode widget
+  for (let col = 1; col <= bp.chrome.footerColumns; col += 1) {
+    const colBlocks = footerWidgets
+      .filter((w) => w.column === col)
+      .map(buildFooterBlockMarkup);
+    if (colBlocks.length > 0) {
+      lines.push(
+        `\t\t${fn}_insert_block_widgets_if_empty( 'footer-${col}', array(\n${colBlocks.map((b) => `\t\t\t'${escapePhpSingleQuoted(b)}',`).join('\n')}\n\t\t) );`,
+      );
+    }
+  }
+
+  return lines.join('\n\n');
+})()}
 	}
 }
 
@@ -1462,7 +1752,7 @@ ${bp.recentPostsItems
 
 if ( ! function_exists( '${fn}_get_starter_setup_status' ) ) {
 	/**
-	 * Inspect live readiness of starter pages, menus, widgets, and posts for Appearance -> Theme Setup.
+	 * Inspect live readiness of starter pages, menus, header/footer widgets, and posts for Appearance -> Theme Setup.
 	 *
 	 * @return array<string, bool>
 	 */
@@ -1477,6 +1767,7 @@ if ( ! function_exists( '${fn}_get_starter_setup_status' ) ) {
 		$menus_ready = is_array( $locations ) && ! empty( $locations['primary'] );
 
 		$sidebars     = get_option( 'sidebars_widgets', array() );
+		$header_ready = is_array( $sidebars ) && ( ! empty( $sidebars['header-left'] ) || ! empty( $sidebars['header-center'] ) || ! empty( $sidebars['header-right'] ) );
 		$hero_ready   = is_array( $sidebars ) && ! empty( $sidebars['homepage-hero'] );
 		$footer_ready = is_array( $sidebars ) && ! empty( $sidebars['footer-1'] );
 
@@ -1486,17 +1777,18 @@ if ( ! function_exists( '${fn}_get_starter_setup_status' ) ) {
 		return array(
 			'pages_ready'  => $pages_ready,
 			'menus_ready'  => $menus_ready,
+			'header_ready' => $header_ready,
 			'hero_ready'   => $hero_ready,
 			'footer_ready' => $footer_ready,
 			'posts_ready'  => $posts_ready,
-			'all_ready'    => $pages_ready && $menus_ready && $hero_ready && $footer_ready && $posts_ready,
+			'all_ready'    => $pages_ready && $menus_ready && $header_ready && $hero_ready && $footer_ready && $posts_ready,
 		);
 	}
 }
 
 if ( ! function_exists( '${fn}_run_full_starter_setup' ) ) {
 	/**
-	 * Run the complete idempotent starter setup (pages, Reading Settings, menus, empty widgets & sample posts).
+	 * Run the complete idempotent starter setup (pages, Reading Settings, menus, empty header/footer/hero widgets & sample posts).
 	 *
 	 * @param bool $force True when manually triggered from Appearance -> Theme Setup.
 	 */
@@ -1515,7 +1807,7 @@ if ( ! function_exists( '${fn}_run_full_starter_setup' ) ) {
 		${fn}_seed_starter_widgets();
 		${fn}_seed_starter_posts();
 
-		update_option( '${fn}_starter_setup_done', '${safeThemeName}:v2', false );
+		update_option( '${fn}_starter_setup_done', '${safeThemeName}:v3', false );
 	}
 }
 add_action( 'after_switch_theme', '${fn}_run_full_starter_setup' );

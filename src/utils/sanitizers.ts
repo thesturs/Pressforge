@@ -32,15 +32,11 @@ import type {
 } from '../types/theme';
 import { deriveDarkPaletteFromLight } from './contrast';
 import { sanitizeFooterWidgets, sanitizeHeaderWidgets } from './chromeWidgets';
-import {
-  buildDefaultMegaMenuFromBlueprint,
-  extractTopLevelNavLabels,
-  sanitizeMegaMenuConfig,
-} from './megaMenu';
 import { ALLOWED_FONT_FAMILIES_LIST } from './typographyPairings';
 
 const SAFE_HEX_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const ALLOWED_LAYOUTS: LayoutStyle[] = [
+  'full-width-hero-slider',
   'editorial-grid',
   'asymmetric-split',
   'minimal-studio',
@@ -199,18 +195,6 @@ export const DEFAULT_MANAGED_PLUGINS: ManagedPluginEntry[] = [
     slug: 'formaforge',
     pluginFile: 'formaforge/formaforge.php',
     description: 'Theme-matched lead capture, consultation, and multi-step forms.',
-    sourceType: 'url',
-    sourceUrl: '',
-    required: false,
-    enabled: true,
-    isCoreSuite: true,
-  },
-  {
-    id: 'blockcraft-pro',
-    name: 'Blockcraft Pro',
-    slug: 'blockcraft-pro',
-    pluginFile: 'blockcraft-pro/blockcraft-pro.php',
-    description: 'Advanced WordPress block library and section builder.',
     sourceType: 'url',
     sourceUrl: '',
     required: false,
@@ -872,16 +856,20 @@ export function resolvePluginInstallerConfig(
     }
   }
 
-  const resolvedPlugins = Array.isArray(raw.plugins)
-    ? sanitizedList
-    : DEFAULT_MANAGED_PLUGINS.map((p) => ({ ...p }));
-
-  if (Array.isArray(raw.plugins) && !seenSlugs.has('blockcraft-pro')) {
-    const blockcraftDefault = DEFAULT_MANAGED_PLUGINS.find((p) => p.slug === 'blockcraft-pro');
-    if (blockcraftDefault && resolvedPlugins.length < MAX_MANAGED_PLUGINS) {
-      resolvedPlugins.push({ ...blockcraftDefault });
-    }
-  }
+  const resolvedPlugins = (
+    Array.isArray(raw.plugins)
+      ? sanitizedList
+      : DEFAULT_MANAGED_PLUGINS.map((p) => ({ ...p }))
+  ).filter(
+    (entry) =>
+      !(entry.slug === 'wp-bulkcraft' && entry.isCoreSuite) &&
+      !(
+        entry.slug === 'blockcraft-pro' &&
+        entry.isCoreSuite &&
+        !entry.sourceUrl &&
+        !entry.bundledFileName
+      ),
+  );
 
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_PLUGIN_INSTALLER_CONFIG.enabled,
@@ -914,9 +902,16 @@ export function sanitizePluginConfig(
   const rawInstaller = resolvePluginInstallerConfig(
     partial?.installer ? partial : fallback,
   );
-  // Filter out any legacy built-in WP BulkCraft core entry that had no custom user URL
+  // Filter out legacy built-in core entries (WP BulkCraft & Blockcraft Pro) that had no custom user URL/ZIP
   const cleanedPlugins = rawInstaller.plugins.filter(
-    (entry) => !(entry.slug === 'wp-bulkcraft' && entry.isCoreSuite),
+    (entry) =>
+      !(entry.slug === 'wp-bulkcraft' && entry.isCoreSuite) &&
+      !(
+        entry.slug === 'blockcraft-pro' &&
+        entry.isCoreSuite &&
+        !entry.sourceUrl &&
+        !entry.bundledFileName
+      ),
   );
 
   return {
@@ -1371,6 +1366,11 @@ export function sanitizeChromeConfig(
       ? partial.showHeaderCart
       : fallback.showHeaderCart;
 
+  const showHeaderDarkToggle =
+    typeof partial?.showHeaderDarkToggle === 'boolean'
+      ? partial.showHeaderDarkToggle
+      : Boolean(fallback.showHeaderDarkToggle);
+
   const showFooterNewsletter =
     typeof partial?.showFooterNewsletter === 'boolean'
       ? partial.showFooterNewsletter
@@ -1385,7 +1385,7 @@ export function sanitizeChromeConfig(
     Array.isArray(rawHeaderWidgets) && rawHeaderWidgets.length > 0
       ? sanitizeHeaderWidgets(
           rawHeaderWidgets,
-          { headerLayout, showHeaderSearch, showHeaderCart },
+          { headerLayout, showHeaderSearch, showHeaderCart, showHeaderDarkToggle },
           navItems,
         )
       : undefined;
@@ -1430,6 +1430,7 @@ export function sanitizeChromeConfig(
     announcementText,
     showHeaderSearch,
     showHeaderCart,
+    showHeaderDarkToggle,
     footerColumns,
     showFooterNewsletter,
     ...(headerWidgets ? { headerWidgets } : {}),
@@ -1634,35 +1635,8 @@ export function normalizeBlueprint(
   const resolvedShopHeading = (candidate.shopHeading || base.shopHeading).trim().slice(0, 80);
   const resolvedCourseHeading = (candidate.courseHeading || base.courseHeading).trim().slice(0, 80);
 
-  const megaContext = {
-    themeName,
-    navItems: resolvedNavItems,
-    recentPostsHeading: resolvedRecentHeading,
-    recentPostsItems,
-    shopHeading: resolvedShopHeading,
-    shopProducts,
-    courseHeading: resolvedCourseHeading,
-    courseItems,
-    formaForgeSection: resolvedFormaForgeSection,
-    ecosystem: resolvedEcosystem,
-  };
-
-  const hasExplicitMegaMenu =
-    candidate.megaMenu &&
-    Array.isArray(candidate.megaMenu.items) &&
-    candidate.megaMenu.items.length > 0;
-  const navChangedFromBase =
-    Array.isArray(candidate.navItems) &&
-    candidate.navItems.join('|') !== base.navItems.join('|');
-  const resolvedMegaMenu = hasExplicitMegaMenu
-    ? sanitizeMegaMenuConfig(candidate.megaMenu, megaContext)
-    : !navChangedFromBase && base.megaMenu && base.megaMenu.items.length > 0
-      ? sanitizeMegaMenuConfig(base.megaMenu, megaContext)
-      : buildDefaultMegaMenuFromBlueprint(megaContext);
-
-  const syncedNavItems = hasExplicitMegaMenu
-    ? extractTopLevelNavLabels(resolvedMegaMenu.items, resolvedNavItems)
-    : resolvedNavItems;
+  // Preserve top-level native navigation items cleanly (legacy megaMenu fields are ignored).
+  const syncedNavItems = resolvedNavItems;
 
   return {
     id: candidate.id || base.id,
@@ -1682,7 +1656,6 @@ export function normalizeBlueprint(
       : base.tags,
     layoutStyle: sanitizeLayoutStyle(candidate.layoutStyle, base.layoutStyle),
     navItems: syncedNavItems,
-    megaMenu: resolvedMegaMenu,
     colors: sanitizeColors(candidate.colors, base.colors),
     typography: {
       displayFont: sanitizeFontFamily(
@@ -1821,13 +1794,8 @@ export function sanitizeStudioDefaultStack(
       showAnnouncementBar: safeChrome.showAnnouncementBar,
       showHeaderSearch: safeChrome.showHeaderSearch,
       showHeaderCart: safeChrome.showHeaderCart,
+      showHeaderDarkToggle: Boolean(safeChrome.showHeaderDarkToggle),
       showFooterNewsletter: safeChrome.showFooterNewsletter,
-      megaMenuEnabled:
-        typeof raw?.chromeDefaults?.megaMenuEnabled === 'boolean'
-          ? raw.chromeDefaults.megaMenuEnabled
-          : true,
-      megaMenuTriggerMode:
-        raw?.chromeDefaults?.megaMenuTriggerMode === 'click' ? 'click' : 'hover-click',
     },
     kadence: safeEco.kadence ?? DEFAULT_KADENCE_CONFIG,
     woocommerce: safeEco.woocommerce,

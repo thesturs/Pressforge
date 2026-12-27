@@ -30,8 +30,6 @@ import type {
 import { STARTER_BRIEF_PRESETS } from '../utils/themePresets';
 import { TypographyPairingPicker } from './TypographyPairingPicker';
 import { ChromeWidgetBuilder } from './ChromeWidgetBuilder';
-import { MegaMenuBuilder } from './MegaMenuBuilder';
-import type { MegaMenuConfig } from '../types/theme';
 import { HeaderHeightScrollControls } from './HeaderHeightScrollControls';
 import { KadenceArchitectureControls } from './KadenceArchitectureControls';
 import { PluginInstallerControls } from './PluginInstallerControls';
@@ -166,10 +164,6 @@ interface GeneratorSidebarProps {
   onSaveDefaultStack: () => Promise<void> | void;
   onApplyDefaultStack: () => void;
   onClearDefaultStack: () => Promise<void> | void;
-  onUpdateMegaMenu?: (next: MegaMenuConfig) => void;
-  pinnedMegaMenuId?: string | null;
-  onPinMegaMenu?: (itemId: string | null) => void;
-  onOpenFullMegaMenu?: () => void;
   onOpenSaveToDrive?: () => void;
   onOpenThemesLibrary?: () => void;
 }
@@ -216,10 +210,6 @@ export function GeneratorSidebar({
   onSaveDefaultStack,
   onApplyDefaultStack,
   onClearDefaultStack,
-  onUpdateMegaMenu,
-  pinnedMegaMenuId = null,
-  onPinMegaMenu,
-  onOpenFullMegaMenu,
   onOpenSaveToDrive,
   onOpenThemesLibrary,
 }: GeneratorSidebarProps) {
@@ -1174,6 +1164,25 @@ export function GeneratorSidebar({
                   />
                   <span>Woo Cart Link</span>
                 </label>
+
+                <label className="flex items-center gap-2 cursor-pointer col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(blueprint.chrome.showHeaderDarkToggle)}
+                    onChange={(e) =>
+                      onUpdateBlueprint((prev) => ({
+                        ...prev,
+                        chrome: updateChromeWithWidgetSync(
+                          prev.chrome,
+                          { showHeaderDarkToggle: e.target.checked },
+                          prev.navItems,
+                        ),
+                      }))
+                    }
+                    className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
+                  />
+                  <span>Header Dark Mode Button</span>
+                </label>
               </div>
 
               <label className="flex items-center gap-2 cursor-pointer pt-0.5">
@@ -1196,27 +1205,11 @@ export function GeneratorSidebar({
               </label>
             </div>
 
-            <div className="pt-2 border-t border-slate-200">
-              <MegaMenuBuilder
-                variant="compact"
-                blueprint={blueprint}
-                pinnedMegaMenuId={pinnedMegaMenuId}
-                onPinMegaMenu={onPinMegaMenu}
-                onChangeMegaMenu={(next) => {
-                  if (onUpdateMegaMenu) {
-                    onUpdateMegaMenu(next);
-                  } else {
-                    onUpdateBlueprint((prev) => ({ ...prev, megaMenu: next }));
-                  }
-                }}
-                onOpenFullBuilder={onOpenFullMegaMenu}
-              />
-            </div>
-
             <ChromeWidgetBuilder
               variant="compact"
               chrome={blueprint.chrome}
               navItems={blueprint.navItems}
+              siteName={blueprint.themeName}
               darkModeEnabled={blueprint.darkMode.strategy !== 'off'}
               onChangeChrome={(updater) =>
                 onUpdateBlueprint((prev) => ({

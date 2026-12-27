@@ -14,7 +14,6 @@ import {
   sanitizeHeaderCommentText,
 } from './sanitizers';
 import { buildGoogleFontsCssUrl, getFontFallbackStack } from './typographyPairings';
-import { resolveEffectiveMegaMenu } from './megaMenu';
 
 export interface PreviewStylePatchPayload {
   colors: ThemeColors;
@@ -56,7 +55,6 @@ export type HostToPreviewMessage =
         directEdit: boolean;
         showPluginRegions: boolean;
         forceScrolledPreview?: boolean;
-        pinnedMegaMenuId?: string | null;
       };
     }
   | {
@@ -399,7 +397,6 @@ export function buildPreviewStructuralKey(
       footerWidgets: bp.chrome.footerWidgets ?? null,
     },
     darkStrategyOff: bp.darkMode.strategy === 'off',
-    megaMenu: resolveEffectiveMegaMenu(bp),
     plugins: bp.plugins,
     recentPostsConfig: resolveRecentPostsConfig(bp.recentPostsConfig),
     ecosystem: bp.ecosystem,

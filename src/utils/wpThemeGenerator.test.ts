@@ -51,18 +51,24 @@ import {
   getFontFallbackStack,
   getFontGenericCategory,
 } from './typographyPairings';
+import { APP_VERSION } from '../types/theme';
 import {
   FOOTER_WIDGET_CATALOG,
   FOOTER_WIDGET_PRESETS,
   HEADER_WIDGET_CATALOG,
   HEADER_WIDGET_PRESETS,
+  buildCopyrightShortcodeTemplate,
   clampFooterWidgetsToColumns,
   createFooterWidget,
   createHeaderWidget,
+  evaluateDynamicWidgetShortcodes,
+  formatCopyrightYearRange,
   moveFooterWidgetToColumn,
   moveHeaderWidgetToZone,
   reorderFooterWidgetInColumn,
   reorderHeaderWidgetInZone,
+  resolveEffectiveFooterWidgets,
+  resolveEffectiveHeaderWidgets,
   sanitizeFooterWidgets,
   sanitizeHeaderWidgets,
   sanitizeWidgetUrl,
@@ -70,27 +76,6 @@ import {
 } from './chromeWidgets';
 import { generateWordPressThemeFiles } from './wpThemeGenerator';
 import { buildPreviewSrcDoc } from './previewRenderer';
-import {
-  addMegaMenuCustomLink,
-  addMegaMenuPageItems,
-  addMegaMenuWidgetItem,
-  applyMegaMenuPreset,
-  buildDefaultMegaMenuFromBlueprint,
-  canIndentMegaMenuItem,
-  canOutdentMegaMenuItem,
-  clampMegaMenuMobileBreakpoint,
-  extractTopLevelNavLabels,
-  getMegaMenuItemDepth,
-  indentMegaMenuItem,
-  moveMegaMenuItem,
-  outdentMegaMenuItem,
-  removeMegaMenuItem,
-  reorderMegaMenuItemDrag,
-  resolveEffectiveMegaMenu,
-  resolveMegaMenuMobileSettings,
-  sanitizeMegaMenuConfig,
-  syncMegaMenuWithCurrentPages,
-} from './megaMenu';
 import { createWordPressThemeZip } from './zipExporter';
 import {
   getHeroAssetRelativePath,
@@ -598,6 +583,7 @@ test('v1.2.0 codegen and ZIP exporter emit dark mode CSS/JS, chrome layouts, and
       announcementText: 'Spring Release — Free Shipping Over $90',
       showHeaderSearch: true,
       showHeaderCart: true,
+      showHeaderDarkToggle: true,
       footerColumns: 4 as const,
       showFooterNewsletter: true,
     },
@@ -617,18 +603,23 @@ test('v1.2.0 codegen and ZIP exporter emit dark mode CSS/JS, chrome layouts, and
   assert.ok(styleCss.includes('.site-footer__newsletter'));
 
   const headerPhp = byPath.get('header.php') ?? '';
-  assert.ok(headerPhp.includes('assets/images/brand-logo.png'));
-  assert.ok(headerPhp.includes('Spring Release — Free Shipping Over $90'));
-  assert.ok(headerPhp.includes('pf-theme-toggle'));
+  assert.ok(headerPhp.includes('data-pf-widget-only="true"'));
+  assert.ok(headerPhp.includes("dynamic_sidebar( 'header-top-row' )"));
   assert.ok(headerPhp.includes("localStorage.getItem('pf-theme-mode')"));
 
   const footerPhp = byPath.get('footer.php') ?? '';
+  assert.ok(footerPhp.includes('data-pf-widget-only="true"'));
   assert.ok(footerPhp.includes('footer-4'));
-  assert.ok(footerPhp.includes('site-footer__newsletter'));
 
   const functionsPhp = byPath.get('functions.php') ?? '';
+  assert.ok(functionsPhp.includes('assets/images/brand-logo.png'));
+  assert.ok(functionsPhp.includes('pf-theme-toggle'));
   assert.ok(functionsPhp.includes("'footer-' . $col"));
   assert.ok(functionsPhp.includes('$col <= 4'));
+
+  const starterSetupPhp = byPath.get('inc/components/starter-setup.php') ?? '';
+  assert.ok(starterSetupPhp.includes('Spring Release — Free Shipping Over $90'));
+  assert.ok(starterSetupPhp.includes('site-footer__newsletter'));
 
   const themeJs = byPath.get('assets/js/theme.js') ?? '';
   assert.ok(themeJs.includes('.pf-theme-toggle'));
@@ -1343,8 +1334,8 @@ test('new typography pairings flow into WordPress theme files, preview renderer,
 });
 
 test('chromeWidgets supports header/footer catalogs, presets, reorder, zone/column move, clamping, and URL sanitization', () => {
-  assert.equal(HEADER_WIDGET_CATALOG.length, 9);
-  assert.equal(FOOTER_WIDGET_CATALOG.length, 8);
+  assert.equal(HEADER_WIDGET_CATALOG.length, 10);
+  assert.equal(FOOTER_WIDGET_CATALOG.length, 9);
   assert.equal(HEADER_WIDGET_PRESETS.length, 4);
   assert.equal(FOOTER_WIDGET_PRESETS.length, 4);
 
@@ -1529,22 +1520,28 @@ test('configured Navigation and Footer widgets render in preview, WordPress PHP 
   const blockHeader = files.find((f) => f.path === 'parts/header.html')!.content;
   const blockFooter = files.find((f) => f.path === 'parts/footer.html')!.content;
 
+  const starterSetupPhp = files.find((f) => f.path === 'inc/components/starter-setup.php')!.content;
+
   assert.ok(functionsPhp.includes("'header-left'"));
   assert.ok(functionsPhp.includes("'header-center'"));
   assert.ok(functionsPhp.includes("'header-right'"));
   assert.ok(functionsPhp.includes("'footer-' . $col"));
+  assert.ok(functionsPhp.includes('get_search_form('));
 
+  assert.ok(headerPhp.includes('data-pf-widget-only="true"'));
   assert.ok(headerPhp.includes("is_active_sidebar( 'header-left' )"));
   assert.ok(headerPhp.includes("dynamic_sidebar( 'header-right' )"));
-  assert.ok(headerPhp.includes('Book Demo'));
-  assert.ok(headerPhp.includes('get_search_form()'));
-  assert.ok(headerPhp.includes("do_shortcode( '[studio_badge]' )"));
 
+  assert.ok(footerPhp.includes('data-pf-widget-only="true"'));
   assert.ok(footerPhp.includes("is_active_sidebar( 'footer-4' )"));
-  assert.ok(footerPhp.includes('desk@atelier.example'));
-  assert.ok(footerPhp.includes('wp_get_recent_posts'));
-  assert.ok(footerPhp.includes('Commission Work'));
-  assert.ok(footerPhp.includes('Start Brief'));
+
+  assert.ok(starterSetupPhp.includes('Book Demo'));
+  assert.ok(starterSetupPhp.includes('[pf_header_search'));
+  assert.ok(starterSetupPhp.includes('[studio_badge]'));
+  assert.ok(starterSetupPhp.includes('desk@atelier.example'));
+  assert.ok(starterSetupPhp.includes('wp:latest-posts'));
+  assert.ok(starterSetupPhp.includes('Commission Work'));
+  assert.ok(starterSetupPhp.includes('Start Brief'));
 
   assert.ok(styleCss.includes('.site-header__zones') || styleCss.includes('.site-header__zone'));
   assert.ok(styleCss.includes('.site-footer__cta-card'));
@@ -1657,7 +1654,7 @@ test('generates standalone Kadence WP architecture modules, 9-token palette, 3-r
   assert.ok(stylesPhp.includes('kadence_dynamic_css'));
   assert.ok(stylesPhp.includes('--global-palette1'));
 
-  // 3-row Header & Footer builder markup present in header.php and footer.php
+  // Widget-driven Header & Footer builder markup present in header.php and footer.php (zero hardcoded footer bottom bar)
   const headerPhp = byPath.get('header.php')!;
   const footerPhp = byPath.get('footer.php')!;
   assert.ok(headerPhp.includes('id="masthead"'));
@@ -1667,7 +1664,7 @@ test('generates standalone Kadence WP architecture modules, 9-token palette, 3-r
   assert.ok(footerPhp.includes('id="colophon"'));
   assert.ok(footerPhp.includes('site-top-footer-wrap'));
   assert.ok(footerPhp.includes('site-middle-footer-wrap'));
-  assert.ok(footerPhp.includes('site-bottom-footer-wrap'));
+  assert.equal(footerPhp.includes('site-footer__bottom'), false);
 
   // SEO bridge supports both Yoast & Rank Math breadcrumbs and Kadence schema de-duplication
   const seoPhp = byPath.get('inc/seo-compat.php')!;
@@ -1852,8 +1849,7 @@ test('WordPress theme generator emits starter-setup.php, front-page.php, home.ph
   assert.ok(starterPhp.includes('Primary Navigation'));
   assert.ok(starterPhp.includes('_get_page_url'));
 
-  const headerPhp = byPath.get('header.php')!;
-  assert.ok(headerPhp.includes('_get_page_url'));
+  assert.ok(functionsPhp.includes('_get_page_url'));
 
   const homePhp = byPath.get('home.php')!;
   assert.ok(homePhp.includes('pf-blog-filters'));
@@ -2072,10 +2068,10 @@ test('WordPress theme generator and previewRenderer emit fixed header heights, s
   assert.ok(headerPhp.includes('data-hide-rows="true"'));
   assert.ok(headerPhp.includes('data-hide-utilities="true"'));
   assert.ok(headerPhp.includes('data-hide-logo="false"'));
-  assert.ok(headerPhp.includes('data-pf-header-logo="true"'));
-  assert.ok(headerPhp.includes('data-pf-header-utility="true"'));
 
   const functionsPhp = byPath.get('functions.php') ?? '';
+  assert.ok(functionsPhp.includes('data-pf-header-logo="true"'));
+  assert.ok(functionsPhp.includes('data-pf-header-utility="true"'));
   assert.ok(functionsPhp.includes('_header_height_desktop'));
   assert.ok(functionsPhp.includes('_header_height_mobile'));
   assert.ok(functionsPhp.includes('_header_scroll_behavior'));
@@ -2155,15 +2151,8 @@ test('One-Click Plugin Installer emits secure inc/plugin-installer.php (embedded
   assert.equal(defaultInstaller.enabled, true);
   assert.deepEqual(
     defaultInstaller.plugins.map((p) => p.slug),
-    ['slidestudio-pro', 'formaforge', 'blockcraft-pro'],
+    ['slidestudio-pro', 'formaforge'],
   );
-  const defaultBlockcraft = defaultInstaller.plugins[2];
-  assert.equal(defaultBlockcraft.name, 'Blockcraft Pro');
-  assert.equal(defaultBlockcraft.pluginFile, 'blockcraft-pro/blockcraft-pro.php');
-  assert.equal(defaultBlockcraft.sourceUrl, '');
-  assert.equal(defaultBlockcraft.required, false);
-  assert.equal(defaultBlockcraft.enabled, true);
-  assert.equal(defaultBlockcraft.isCoreSuite, true);
 
   // Create a genuine in-memory WordPress plugin ZIP for FormaForge
   const pluginZip = new JSZip();
@@ -2240,10 +2229,9 @@ test('One-Click Plugin Installer emits secure inc/plugin-installer.php (embedded
   assert.ok(installerPhp.includes('inc/plugins/formaforge.zip'));
   assert.ok(installerPhp.includes('https://github.com/acme-wp/my-custom-analytics/archive/refs/heads/main.zip'));
   assert.ok(installerPhp.includes('My Custom Analytics'));
-  assert.ok(installerPhp.includes('Blockcraft Pro'));
-  assert.ok(installerPhp.includes('blockcraft-pro/blockcraft-pro.php'));
+  assert.equal(installerPhp.includes('blockcraft-pro'), false);
 
-  // Legacy saved blueprint missing Blockcraft Pro gets it safely appended without overwriting existing URLs
+  // Legacy saved blueprint with unconfigured built-in blockcraft-pro entry drops it cleanly
   const legacyResolved = resolvePluginInstallerConfig({
     ...DEFAULT_THEME_BLUEPRINT.plugins,
     installer: {
@@ -2254,39 +2242,26 @@ test('One-Click Plugin Installer emits secure inc/plugin-installer.php (embedded
           sourceUrl: 'https://github.com/acme-wp/slidestudio-pro',
         },
         defaultInstaller.plugins[1],
+        {
+          id: 'blockcraft-pro',
+          name: 'Blockcraft Pro',
+          slug: 'blockcraft-pro',
+          pluginFile: 'blockcraft-pro/blockcraft-pro.php',
+          description: 'Legacy mega menu plugin',
+          required: false,
+          enabled: true,
+          sourceType: 'url',
+          sourceUrl: '',
+          isCoreSuite: true,
+        },
       ],
     },
   });
   assert.deepEqual(
     legacyResolved.plugins.map((p) => p.slug),
-    ['slidestudio-pro', 'formaforge', 'blockcraft-pro'],
+    ['slidestudio-pro', 'formaforge'],
   );
   assert.equal(legacyResolved.plugins[0].sourceUrl, 'https://github.com/acme-wp/slidestudio-pro');
-  assert.equal(legacyResolved.plugins[2].sourceUrl, '');
-  assert.equal(legacyResolved.plugins[2].required, false);
-
-  // Saved blueprint with customized Blockcraft Pro preserves user settings without duplication
-  const customizedResolved = resolvePluginInstallerConfig({
-    ...DEFAULT_THEME_BLUEPRINT.plugins,
-    installer: {
-      enabled: true,
-      plugins: [
-        {
-          ...defaultBlockcraft,
-          sourceUrl: 'https://github.com/acme-wp/blockcraft-pro',
-          required: true,
-          enabled: false,
-        },
-      ],
-    },
-  });
-  assert.equal(
-    customizedResolved.plugins.filter((p) => p.slug === 'blockcraft-pro').length,
-    1,
-  );
-  assert.equal(customizedResolved.plugins[0].sourceUrl, 'https://github.com/acme-wp/blockcraft-pro');
-  assert.equal(customizedResolved.plugins[0].required, true);
-  assert.equal(customizedResolved.plugins[0].enabled, false);
 
   // Exported theme ZIP packages the bundled plugin ZIP at <theme-slug>/inc/plugins/formaforge.zip
   const themeZipResult = await createWordPressThemeZip(customBp, {
@@ -2421,17 +2396,18 @@ test('v1.9.7 Monogram Logo Placeholder and Text-Only Fallback work consistently 
   assert.equal(textOnlyPreview.includes('class="pf-brand-monogram"'), false);
   assert.ok(textOnlyPreview.includes('class="pf-brand-tagline"'));
 
-  // WordPress header.php + functions.php + style.css emit monogram helper and 3-branch cascade
+  // WordPress functions.php ([pf_site_brand]) + starter-setup.php + style.css emit monogram helper and 3-branch cascade
   const files = generateWordPressThemeFiles(textOnlyBp);
   const byPath = new Map(files.map((f) => [f.path, f.content]));
-  const headerPhp = byPath.get('header.php')!;
   const functionsPhp = byPath.get('functions.php')!;
+  const starterSetupPhp = byPath.get('inc/components/starter-setup.php')!;
   const styleCss = byPath.get('style.css')!;
 
   assert.ok(functionsPhp.includes('function atelier_nord_get_brand_monogram'));
-  assert.ok(headerPhp.includes("get_theme_mod( 'atelier_nord_logo_display_mode', 'text-only' )"));
-  assert.ok(headerPhp.includes('site-branding__monogram'));
-  assert.ok(headerPhp.includes('site-branding__tagline'));
+  assert.ok(functionsPhp.includes("get_theme_mod( 'atelier_nord_logo_display_mode', 'text-only' )"));
+  assert.ok(functionsPhp.includes('site-branding__monogram'));
+  assert.ok(functionsPhp.includes('site-branding__tagline'));
+  assert.ok(starterSetupPhp.includes('[pf_site_brand]'));
   assert.ok(styleCss.includes('.site-branding__monogram'));
   assert.ok(styleCss.includes('.site-branding__tagline'));
 
@@ -2491,385 +2467,41 @@ test('v1.9.7 My Default Stack extracts, sanitizes, and reapplies plugin URLs, he
   assert.deepEqual(freshTarget.colors, DEFAULT_THEME_BLUEPRINT.colors);
 });
 
-test('v1.9.8 Mega Menu auto-enables and populates current site pages with nested columns, promo cards, and widgets', () => {
-  const mega = buildDefaultMegaMenuFromBlueprint(DEFAULT_THEME_BLUEPRINT);
-  assert.equal(mega.enabled, true);
-  assert.equal(mega.triggerMode, 'hover-click');
-
-  const topItems = mega.items.filter((i) => i.parentId === null);
-  const topLabels = topItems.map((i) => i.label);
-  assert.deepEqual(topLabels, ['Home', 'Blog', 'Shop', 'Courses', 'Contact Us']);
-
-  // Shop, Courses, and Blog are automatically configured as rich Mega Menus
-  const shopItem = topItems.find((i) => i.pageKey === 'shop');
-  assert.ok(shopItem);
-  assert.equal(shopItem.isMegaMenu, true);
-  assert.ok(shopItem.promoCard?.enabled, 'Shop Mega Menu should include a featured promo card');
-
-  const blogItem = topItems.find((i) => i.pageKey === 'blog');
-  assert.ok(blogItem);
-  assert.equal(blogItem.isMegaMenu, true);
-
-  // Embedded widgets (Recent Posts / Search / Newsletter) are pre-wired inside columns
-  assert.ok(
-    mega.items.some((i) => i.widgetType === 'recent-posts'),
-    'Default Mega Menu should include a live Recent Posts widget',
-  );
-  assert.ok(
-    mega.items.some((i) => i.widgetType && i.widgetType !== 'none'),
-    'Default Mega Menu should include embedded Mega Menu widgets',
-  );
-
-  // Syncing pages restores any missing active pages cleanly without duplicating existing ones
-  const pruned = {
-    ...mega,
-    items: mega.items.filter((i) => i.pageKey !== 'contact'),
-  };
-  const synced = syncMegaMenuWithCurrentPages(pruned, DEFAULT_THEME_BLUEPRINT);
-  assert.ok(synced.items.some((i) => i.parentId === null && i.pageKey === 'contact'));
-  assert.equal(
-    synced.items.filter((i) => i.parentId === null && i.pageKey === 'home').length,
-    1,
-    'Sync must not duplicate existing Home page item',
-  );
-
-  // extractTopLevelNavLabels stays bounded to 1..5 for Firestore rules compatibility
-  const labels = extractTopLevelNavLabels(synced.items, DEFAULT_THEME_BLUEPRINT.navItems);
-  assert.ok(labels.length >= 1 && labels.length <= 5);
-});
-
-test('v1.9.8 WordPress-style nested tree operations: indent, outdent, move, drag reorder, add widget/link/page, remove subtree', () => {
-  const base = resolveEffectiveMegaMenu(DEFAULT_THEME_BLUEPRINT);
-
-  // Add a custom link at top level, then indent it under Contact Us (depth 0 -> depth 1)
-  const withLink = addMegaMenuCustomLink(base.items, 'FAQ', '/faq', null);
-  const faq = withLink.find((i) => i.label === 'FAQ')!;
-  assert.ok(faq);
-  assert.equal(getMegaMenuItemDepth(withLink, faq.id), 0);
-  assert.equal(canIndentMegaMenuItem(withLink, faq.id), true);
-
-  const indented = indentMegaMenuItem(withLink, faq.id);
-  assert.equal(getMegaMenuItemDepth(indented, faq.id), 1);
-  assert.equal(canOutdentMegaMenuItem(indented, faq.id), true);
-
-  const outdented = outdentMegaMenuItem(indented, faq.id);
-  assert.equal(getMegaMenuItemDepth(outdented, faq.id), 0);
-
-  // Add an embedded widget inside Shop column
-  const shopRoot = outdented.find((t) => t.parentId === null && t.pageKey === 'shop')!;
-  const shopCol = outdented.find((i) => i.parentId === shopRoot.id)!;
-  const withWidget = addMegaMenuWidgetItem(outdented, 'newsletter', shopCol.id);
-  const addedWidget = withWidget.find((i) => i.widgetType === 'newsletter' && i.parentId === shopCol.id);
-  assert.ok(addedWidget);
-  assert.equal(addedWidget.parentId, shopCol.id);
-  assert.ok(addedWidget.widgetAreaSlot);
-
-  // Move and drag reorder keep tree valid
-  const moved = moveMegaMenuItem(withWidget, faq.id, 'up');
-  assert.equal(moved.length, withWidget.length);
-  const firstId = moved[0].id;
-  const dragged = reorderMegaMenuItemDrag(moved, faq.id, firstId, 'before');
-  assert.equal(dragged[0].id, faq.id);
-
-  // Add page items & remove parent cascades subtree removal cleanly
-  const withPages = addMegaMenuPageItems(
-    dragged,
-    [
-      {
-        label: 'About',
-        url: '/about',
-        pageKey: 'contact',
-        description: 'About our studio',
-        icon: 'compass',
+test('v1.15.0 Legacy saved blueprints containing megaMenu or blockcraftPro normalize cleanly without errors while preserving navItems', () => {
+  const legacySaved = {
+    ...DEFAULT_THEME_BLUEPRINT,
+    navItems: ['Home', 'Services', 'Blog', 'Contact Us'],
+    megaMenu: {
+      enabled: true,
+      triggerMode: 'hover-click',
+      items: [],
+    },
+    plugins: {
+      ...DEFAULT_THEME_BLUEPRINT.plugins,
+      blockcraftPro: {
+        enabled: true,
+        blockNamespace: 'blockcraft-pro',
+        cssPrefix: 'blockcraft',
+        allowThemeFallbackNav: true,
+        panelAlignment: 'site-width',
+        panelOffsetPx: 24,
+        containWithinSiteWidth: true,
       },
-    ],
-    null,
-  );
-  assert.ok(withPages.some((i) => i.label === 'About'));
-  const shopRootId = withPages.find((i) => i.parentId === null && i.pageKey === 'shop')!.id;
-  const withoutShop = removeMegaMenuItem(withPages, shopRootId);
+    },
+  };
+
+  const normalized = normalizeBlueprint(legacySaved, DEFAULT_THEME_BLUEPRINT);
+  assert.deepEqual(normalized.navItems, ['Home', 'Services', 'Blog', 'Contact Us']);
   assert.equal(
-    withoutShop.some((i) => i.id === shopRootId || i.parentId === shopRootId),
-    false,
+    (normalized as unknown as Record<string, unknown>).megaMenu,
+    undefined,
+    'Legacy megaMenu config is cleanly dropped on normalize',
   );
-
-  // Presets rebuild cleanly
-  const editorial = applyMegaMenuPreset('editorial-hub', DEFAULT_THEME_BLUEPRINT);
-  assert.equal(editorial.enabled, true);
-  assert.ok(editorial.items.some((i) => i.isMegaMenu));
-});
-
-test('v1.9.8 Live Preview renders interactive Mega Menu panels, widgets, badges, promo cards & updates structural key', () => {
-  const html = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, {
-    page: 'home',
-    colorMode: 'light',
-    showPluginRegions: false,
-  });
-
-  assert.ok(html.includes('pf-mega-panel'), 'Live preview should render Mega Menu panels out of the box');
-  assert.ok(html.includes('data-pf-mega-item'), 'Live preview should bind interactive Mega Menu parent items');
-  assert.ok(html.includes('pf-mega-promo'), 'Live preview should render optional promo cards');
-  assert.ok(html.includes('pf-mega-widget'), 'Live preview should render live embedded Mega Menu widgets');
-  assert.ok(html.includes('pf-mega-badge'), 'Live preview should render item badges');
-
-  const keyBefore = buildPreviewStructuralKey(DEFAULT_THEME_BLUEPRINT, { page: 'home' });
-  const toggledOff = {
-    ...DEFAULT_THEME_BLUEPRINT,
-    megaMenu: {
-      ...resolveEffectiveMegaMenu(DEFAULT_THEME_BLUEPRINT),
-      enabled: false,
-    },
-  };
-  const keyAfter = buildPreviewStructuralKey(toggledOff, { page: 'home' });
-  assert.notEqual(keyBefore, keyAfter, 'Structural key must invalidate when Mega Menu configuration changes');
-});
-
-test('v1.9.8 WordPress theme export emits inc/mega-menu.php, Appearance -> Menus fields, mega-menu-1..4 widget areas, starter auto-seed, and Customizer controls', () => {
-  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
-  const byPath = new Map(files.map((f) => [f.path, f.content]));
-
-  assert.ok(byPath.has('inc/mega-menu.php'), 'Should emit inc/mega-menu.php');
-  const megaPhp = byPath.get('inc/mega-menu.php')!;
-  const functionsPhp = byPath.get('functions.php')!;
-  const headerPhp = byPath.get('header.php')!;
-  const styleCss = byPath.get('style.css')!;
-  const themeJs = byPath.get('assets/js/theme.js')!;
-  const starterPhp = byPath.get('inc/components/starter-setup.php')!;
-  const themeSetupPhp = byPath.get('inc/theme-setup.php')!;
-  const readmeTxt = byPath.get('README.txt')!;
-
-  // inc/mega-menu.php hooks, security, walker, and 4 widget areas
-  assert.ok(megaPhp.includes("add_action( 'wp_nav_menu_item_custom_fields'"));
-  assert.ok(megaPhp.includes("add_action( 'wp_update_nav_menu_item'"));
-  assert.ok(megaPhp.includes('wp_verify_nonce'));
-  assert.ok(megaPhp.includes("current_user_can( 'edit_theme_options' )"));
-  assert.ok(megaPhp.includes('extends Walker_Nav_Menu'));
-  assert.ok(megaPhp.includes("'mega-menu-1'"));
-  assert.ok(megaPhp.includes("'mega-menu-4'"));
-  assert.ok(megaPhp.includes('dynamic_sidebar( $widget_area )'));
-  assert.ok(megaPhp.includes("add_filter( 'wp_nav_menu_args'"));
-
-  // functions.php requires inc/mega-menu.php and adds Customizer Mega Menu controls under Theme Options
-  assert.ok(functionsPhp.includes("'/inc/mega-menu.php'"));
-  assert.ok(functionsPhp.includes('_mega_menu_section'));
-  assert.ok(functionsPhp.includes('_mega_menu_enabled'));
-  assert.ok(functionsPhp.includes('_mega_menu_trigger'));
-
-  // header.php allows depth=3 for Top -> Column -> Links
-  assert.ok(headerPhp.includes("'depth'          => 3"));
-
-  // style.css & assets/js/theme.js include Mega Menu styling and accessible vanilla JS controller
-  assert.ok(styleCss.includes('.pf-mega-panel'));
-  assert.ok(styleCss.includes('.pf-mega-widget-slot'));
-  assert.ok(themeJs.includes('.pf-nav-item--has-mega'));
-  assert.ok(themeJs.includes('is-mega-open'));
-
-  // starter-setup.php auto-builds Primary Mega Menu from current published pages & seeds mega-menu-1..4
-  assert.ok(starterPhp.includes('_seed_primary_mega_menu'));
-  assert.ok(starterPhp.includes('_seed_mega_menu_widget_areas'));
-  assert.ok(starterPhp.includes("'_pf_mega_enabled' => '1'"));
-  assert.ok(starterPhp.includes('get_pages('));
-
-  // theme-setup.php JSON export/import allowlist includes Mega Menu settings
-  assert.ok(themeSetupPhp.includes('_mega_menu_enabled'));
-  assert.ok(themeSetupPhp.includes('_mega_menu_trigger'));
-  assert.ok(readmeTxt.includes('inc/mega-menu.php'));
-});
-
-test('v1.9.9 Responsive Mobile Mega Menu config defaults, breakpoint clamping (600-1280px), and per-item hideOnMobile sanitization', () => {
-  const defaultMega = buildDefaultMegaMenuFromBlueprint(DEFAULT_THEME_BLUEPRINT);
-  const resolvedDefaults = resolveMegaMenuMobileSettings(defaultMega);
-  assert.equal(resolvedDefaults.mobileBreakpointPx, 1024);
-  assert.equal(resolvedDefaults.showWidgetsOnMobile, true);
-  assert.equal(resolvedDefaults.showPromoCardsOnMobile, true);
-
-  assert.equal(clampMegaMenuMobileBreakpoint(320), 600);
-  assert.equal(clampMegaMenuMobileBreakpoint(2000), 1280);
-  assert.equal(clampMegaMenuMobileBreakpoint(768), 768);
-  assert.equal(clampMegaMenuMobileBreakpoint(undefined), 1024);
-
-  const sanitized = sanitizeMegaMenuConfig(
-    {
-      ...defaultMega,
-      mobileBreakpointPx: 480,
-      showWidgetsOnMobile: false,
-      showPromoCardsOnMobile: false,
-      items: defaultMega.items.map((item, idx) =>
-        idx === 0 ? { ...item, hideOnMobile: true } : item,
-      ),
-    },
-    DEFAULT_THEME_BLUEPRINT,
-  );
-  assert.equal(sanitized.mobileBreakpointPx, 600);
-  assert.equal(sanitized.showWidgetsOnMobile, false);
-  assert.equal(sanitized.showPromoCardsOnMobile, false);
-  assert.equal(sanitized.items[0].hideOnMobile, true);
-  assert.equal(sanitized.items[1].hideOnMobile, undefined);
-});
-
-test('v1.9.9 Live Preview emits full-screen mobile overlay, dynamic breakpoint CSS, hover-capable guard, and hide toggles', () => {
-  const defaultHtml = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, {
-    page: 'home',
-    colorMode: 'light',
-    showPluginRegions: false,
-  });
-
-  assert.ok(defaultHtml.includes('pf-mobile-menu-toggle'), 'Preview should render 44px hamburger trigger');
-  assert.ok(defaultHtml.includes('id="pf-primary-mobile-nav"'), 'Preview should render single shared nav overlay');
-  assert.ok(defaultHtml.includes('pf-mobile-overlay-header'), 'Preview should include sticky overlay header');
-  assert.ok(defaultHtml.includes('pf-mobile-menu-close'), 'Preview should include overlay close button');
-  assert.ok(
-    defaultHtml.includes('@media (min-width: 1024px) and (hover: hover) and (pointer: fine)'),
-    'Desktop hover mega menu must be guarded for fine-pointer devices above breakpoint',
-  );
-  assert.ok(
-    defaultHtml.includes('@media (max-width: 1023px)'),
-    'Default mobile overlay media query should trigger below 1024px',
-  );
-  assert.ok(defaultHtml.includes('data-pf-mobile-breakpoint="1024"'));
-  const defaultBodyTag = defaultHtml.match(/<body[^>]*>/)?.[0] ?? '';
-  assert.equal(defaultBodyTag.includes('pf-mobile-hide-widgets'), false);
-  assert.equal(defaultBodyTag.includes('pf-mobile-hide-promos'), false);
-
-  const baseMega = resolveEffectiveMegaMenu(DEFAULT_THEME_BLUEPRINT);
-  const customMobileBp = {
-    ...DEFAULT_THEME_BLUEPRINT,
-    megaMenu: {
-      ...baseMega,
-      mobileBreakpointPx: 768,
-      showWidgetsOnMobile: false,
-      showPromoCardsOnMobile: false,
-      items: baseMega.items.map((item) =>
-        item.pageKey === 'contact' ? { ...item, hideOnMobile: true } : item,
-      ),
-    },
-  };
-
-  const customHtml = buildPreviewSrcDoc(customMobileBp, { page: 'home' });
-  const customBodyTag = customHtml.match(/<body[^>]*>/)?.[0] ?? '';
-  assert.ok(customHtml.includes('@media (max-width: 767px)'), 'Custom 768px breakpoint should update preview media query');
-  assert.ok(customHtml.includes('data-pf-mobile-breakpoint="768"'));
-  assert.ok(customBodyTag.includes('pf-mobile-hide-widgets'));
-  assert.ok(customBodyTag.includes('pf-mobile-hide-promos'));
-  assert.ok(customHtml.includes('pf-hide-mobile'));
-
-  assert.notEqual(
-    buildPreviewStructuralKey(DEFAULT_THEME_BLUEPRINT, { page: 'home' }),
-    buildPreviewStructuralKey(customMobileBp, { page: 'home' }),
-    'Structural preview key must invalidate when mobile menu settings change',
-  );
-});
-
-test('v1.9.9 WordPress export emits full-screen mobile overlay, Customizer breakpoint/visibility controls, dynamic inline CSS, and per-item hide-on-mobile', () => {
-  const baseMega = resolveEffectiveMegaMenu(DEFAULT_THEME_BLUEPRINT);
-  const customBp = {
-    ...DEFAULT_THEME_BLUEPRINT,
-    megaMenu: {
-      ...baseMega,
-      mobileBreakpointPx: 900,
-      showWidgetsOnMobile: false,
-      showPromoCardsOnMobile: true,
-      items: baseMega.items.map((item) =>
-        item.pageKey === 'contact' ? { ...item, hideOnMobile: true } : item,
-      ),
-    },
-  };
-
-  const files = generateWordPressThemeFiles(customBp);
-  const byPath = new Map(files.map((f) => [f.path, f.content]));
-
-  const headerPhp = byPath.get('header.php')!;
-  const functionsPhp = byPath.get('functions.php')!;
-  const megaPhp = byPath.get('inc/mega-menu.php')!;
-  const themeJs = byPath.get('assets/js/theme.js')!;
-  const starterPhp = byPath.get('inc/components/starter-setup.php')!;
-  const themeSetupPhp = byPath.get('inc/theme-setup.php')!;
-
-  // header.php full-screen overlay structure, footer actions & dynamic breakpoint attribute
-  assert.ok(headerPhp.includes('pf-mobile-menu-toggle'));
-  assert.ok(headerPhp.includes('data-mobile-breakpoint='));
-  assert.ok(headerPhp.includes('pf-mobile-overlay-header'));
-  assert.ok(headerPhp.includes('pf-mobile-menu-close'));
-  assert.ok(headerPhp.includes('pf-mobile-overlay-body'));
-  assert.ok(headerPhp.includes('pf-mobile-overlay-footer'));
-  assert.ok(headerPhp.includes('pf-mobile-overlay-action'));
-
-  // functions.php Customizer mobile breakpoint & widget/promo visibility controls
-  assert.ok(functionsPhp.includes('_mega_mobile_breakpoint'));
-  assert.ok(functionsPhp.includes('_mega_mobile_widgets'));
-  assert.ok(functionsPhp.includes('_mega_mobile_promos'));
-  assert.ok(functionsPhp.includes('_sanitize_mega_mobile_breakpoint'));
-
-  // inc/mega-menu.php dynamic responsive CSS, touch targets, reduced-motion, body_class toggles, and Appearance -> Menus per-item checkbox
-  assert.ok(megaPhp.includes('_get_mega_menu_mobile_breakpoint'));
-  assert.ok(megaPhp.includes('_show_mega_widgets_on_mobile'));
-  assert.ok(megaPhp.includes('_show_mega_promos_on_mobile'));
-  assert.ok(megaPhp.includes('_enqueue_mega_menu_responsive_css'));
-  assert.ok(megaPhp.includes('wp_add_inline_style'));
-  assert.ok(megaPhp.includes('_pf_mega_hide_mobile'));
-  assert.ok(megaPhp.includes('pf-hide-mobile'));
-  assert.ok(megaPhp.includes('pf-mobile-hide-widgets'));
-  assert.ok(megaPhp.includes('pf-mobile-hide-promos'));
-  assert.ok(megaPhp.includes('pf-mobile-menu-open'));
-  assert.ok(megaPhp.includes('@media (hover: none), (pointer: coarse)'));
-  assert.ok(megaPhp.includes('@media (prefers-reduced-motion: reduce)'));
-
-  // assets/js/theme.js full-screen overlay controller (scroll lock, close button, focus trap, synced dark toggles, resize cleanup)
-  assert.ok(themeJs.includes('pf-mobile-menu-open'));
-  assert.ok(themeJs.includes('pf-mobile-menu-close'));
-  assert.ok(themeJs.includes('data-mobile-breakpoint'));
-  assert.ok(themeJs.includes("event.key === 'Tab'"));
-  assert.ok(themeJs.includes("document.querySelectorAll('.pf-theme-toggle')"));
-
-  // starter-setup.php persists per-item hide-on-mobile meta and theme-setup.php exports mobile theme_mods
-  assert.ok(starterPhp.includes("'_pf_mega_hide_mobile' => '1'"));
-  assert.ok(themeSetupPhp.includes('_mega_mobile_breakpoint'));
-  assert.ok(themeSetupPhp.includes('_mega_mobile_widgets'));
-  assert.ok(themeSetupPhp.includes('_mega_mobile_promos'));
-  assert.ok((byPath.get('README.txt') ?? '').includes('900px'));
-});
-
-test('v1.9.10 Mega Menu overlay fixes vertical stacking, desktop .pf-nav-list spacing, 2-col tablet / 1-col phone grid, and edge-to-edge padding', () => {
-  const previewHtml = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, { page: 'home' });
-
-  // Desktop .pf-nav-list horizontal flex gap
-  assert.match(
-    previewHtml,
-    /\.pf-nav-list\s*\{\s*display:\s*flex;\s*align-items:\s*center;\s*gap:\s*1\.25rem;/,
-    'Desktop .pf-nav-list must maintain horizontal flex layout with gap',
-  );
-  // Mobile/tablet overlay stacks .pf-nav-item vertically (fixes 50/50 split bug)
-  assert.match(
-    previewHtml,
-    /\.pf-nav-item,\s*\.pf-nav-item--has-mega,\s*\.pf-nav-item--has-dropdown\s*\{\s*position:\s*static;\s*display:\s*flex;\s*flex-direction:\s*column;\s*align-items:\s*stretch;/,
-    'Overlay nav items must explicitly switch to flex-direction: column so panels stack below triggers',
-  );
-  // Tablet 2-column grid with odd last-child full-width span & edge-to-edge padding
-  assert.ok(previewHtml.includes('grid-template-columns: repeat(2, minmax(0, 1fr));'));
-  assert.ok(previewHtml.includes('.pf-mega-panel-inner > .pf-mega-col:last-child:nth-child(odd)'));
-  assert.ok(previewHtml.includes('grid-column: 1 / -1;'));
-  assert.ok(previewHtml.includes('padding: 0.5rem 1.75rem 2rem;'));
-  // Phone < 640px collapses to 1-column stack with compact padding
-  assert.ok(previewHtml.includes('@media (max-width: 639px)'));
-  assert.ok(previewHtml.includes('grid-template-columns: minmax(0, 1fr);'));
-  // Stale 520px .pf-nav gap removed
   assert.equal(
-    previewHtml.includes('.pf-nav { gap: 0.85rem; }'),
-    false,
-    'Stale @media (max-width: 520px) .pf-nav gap should be removed',
+    (normalized.plugins as unknown as Record<string, unknown>).blockcraftPro,
+    undefined,
+    'Legacy blockcraftPro config is cleanly dropped on normalize',
   );
-
-  // WordPress exported inc/mega-menu.php matches exact responsive behavior
-  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
-  const megaPhp = files.find((f) => f.path === 'inc/mega-menu.php')!.content;
-  assert.match(
-    megaPhp,
-    /\.primary-navigation li\.menu-item,\s*\.primary-navigation > \.pf-mobile-overlay-body > ul > li\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;\s*align-items:\s*stretch;/,
-  );
-  assert.ok(megaPhp.includes('grid-template-columns: repeat(2, minmax(0, 1fr));'));
-  assert.ok(megaPhp.includes('.pf-mega-grid > li:last-child:nth-child(odd)'));
-  assert.ok(megaPhp.includes('@media (max-width: %3$dpx)'));
-  assert.ok(megaPhp.includes('min( 639, max( 320, $max_px ) )'));
 });
 
 test('v1.9.10 Theme Updater URL normalizers validate GitHub repos, Google Drive folders, and HTTPS JSON manifests safely', () => {
@@ -3079,68 +2711,8 @@ test('Google Drive publish helpers bump versions, preserve GitHub in dual mode, 
   assert.throws(() => getCanonicalDriveFolderUrl('bad id!'));
 });
 
-test('v1.10.1 Mega Menu hover stability adds invisible bridges, 260ms close delay, and mobile safeguards in preview and WP export', () => {
-  const previewHtml = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, {
-    page: 'home',
-    interactiveBridgeToken: 'abcdef1234567890abcdef12',
-  });
-
-  // Live Preview CSS bridges + .is-mega-hover state
-  assert.ok(previewHtml.includes('.pf-nav-trigger-wrap::after'));
-  assert.ok(previewHtml.includes('.pf-mega-panel::before'));
-  assert.ok(previewHtml.includes('.pf-dropdown-panel::before'));
-  assert.ok(previewHtml.includes('.pf-nav-item--has-mega.is-mega-hover .pf-mega-panel'));
-  assert.ok(previewHtml.includes('.pf-nav-item--has-dropdown.is-mega-hover .pf-dropdown-panel'));
-  // Live Preview JS hover-intent timer & guards
-  assert.ok(previewHtml.includes('var MEGA_HOVER_CLOSE_DELAY_MS = 260;'));
-  assert.ok(previewHtml.includes('function bindMegaHoverIntent()'));
-  assert.ok(previewHtml.includes('function canUseMegaHover(item)'));
-  assert.ok(previewHtml.includes("item.addEventListener('mouseenter'"));
-  assert.ok(previewHtml.includes("item.addEventListener('mouseleave'"));
-  // Disabled inside mobile overlay
-  assert.match(
-    previewHtml,
-    /\.pf-nav-trigger-wrap::after,\s*\.pf-mega-panel::before,\s*\.pf-dropdown-panel::before\s*\{\s*display:\s*none;\s*\}/,
-  );
-
-  // WordPress exported theme CSS & JS parity
+test('v1.11.0 All generated PHP files properly escape PHP double-quoted strings, tabs, and newlines', () => {
   const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
-  const byPath = new Map(files.map((f) => [f.path, f.content]));
-  const megaPhp = byPath.get('inc/mega-menu.php')!;
-  const styleCss = byPath.get('style.css')!;
-  const themeJs = byPath.get('assets/js/theme.js')!;
-
-  assert.ok(styleCss.includes('.pf-nav-item__bar::after'));
-  assert.ok(styleCss.includes('.pf-mega-panel::before'));
-  assert.ok(styleCss.includes('.pf-nav-dropdown::before'));
-  assert.ok(styleCss.includes('.pf-nav-item--has-mega.is-mega-hover > .pf-mega-panel'));
-  assert.ok(styleCss.includes('.pf-nav-item--has-dropdown.is-mega-hover > .pf-nav-dropdown'));
-  assert.ok(megaPhp.includes('.pf-nav-item--has-mega.is-mega-hover > .pf-nav-item__bar::after'));
-  assert.match(
-    megaPhp,
-    /\.pf-nav-item__bar::after,\s*\.pf-mega-panel::before,\s*\.pf-nav-dropdown::before\s*\{\s*display:\s*none;\s*\}/,
-  );
-  assert.ok(themeJs.includes('var MEGA_HOVER_CLOSE_DELAY_MS = 260;'));
-  assert.ok(themeJs.includes('var megaHoverTimers = new Map();'));
-  assert.ok(themeJs.includes("item.addEventListener('mouseenter'"));
-  assert.ok(themeJs.includes("item.addEventListener('mouseleave'"));
-  assert.ok(themeJs.includes("document.body.classList.contains('pf-mega-trigger-hover-click')"));
-});
-
-test('v1.10.4 inc/mega-menu.php Walker properly escapes PHP double-quoted strings, tabs, and newlines', () => {
-  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
-  const megaPhp = files.find((f) => f.path === 'inc/mega-menu.php')!.content;
-
-  assert.ok(
-    megaPhp.includes(
-      `$output .= "\\n{$indent}<div class=\\"pf-mega-panel pf-mega-panel--" . esc_attr( $width ) . "\\" data-mega-cols=\\"" . esc_attr( $cols ) . "\\">\\n";`,
-    ),
-    'start_lvl must emit escaped double quotes and literal \\n escapes',
-  );
-  assert.ok(megaPhp.includes('$indent = str_repeat( "\\t", $depth );'));
-  assert.ok(megaPhp.includes('$output .= "</li>\\n";'));
-  assert.equal(megaPhp.includes('<div class="pf-mega-panel pf-mega-panel--" . esc_attr'), false);
-  assert.equal(megaPhp.includes('str_repeat( "\t"'), false);
 
   // Guard all generated PHP files against broken unescaped double-quote template interpolations
   for (const file of files) {
@@ -3178,36 +2750,27 @@ test('v1.10.5 fixes header wrapping/overflow, sticky override, hero collapse, da
     const footerPhp = byPath.get('footer.php')!;
     const frontPagePhp = byPath.get('front-page.php')!;
     const heroSlidePhp = byPath.get('template-parts/hero-slidestudio.php')!;
-    const megaPhp = byPath.get('inc/mega-menu.php')!;
 
-    // 1. Header uses auto/1fr/auto grid, nowrap zones & buttons, and min-height instead of rigid height
+    // 1. Header uses auto/1fr/auto grid, nowrap zones & buttons, overflow: visible, and min-height instead of rigid height
     assert.ok(styleCss.includes('grid-template-columns: auto minmax(0, 1fr) auto;'));
     assert.match(styleCss, /\.site-header__inner\s*\{[^}]*height:\s*auto;[^}]*min-height:\s*var\(--wp-header-height\);/s);
     assert.match(styleCss, /\.site-header__zone\s*\{[^}]*flex-wrap:\s*nowrap;/s);
     assert.match(styleCss, /\.site-header__icon-btn\s*\{[^}]*white-space:\s*nowrap;/s);
-    assert.match(megaPhp, /\.site-header__inner--zones3\s*\{[^}]*height:\s*auto;/s);
 
-    // 2. Mega Menu CSS no longer clobbers sticky header position
-    assert.equal(
-      styleCss.includes('/* === Native WordPress Multi-Column Mega Menu === */\n.site-header {\n  position: relative;\n}'),
-      false,
-      `${archetype.id}: Mega Menu CSS must not reset .site-header to position: relative`,
-    );
-
-    // 3. Hero split grid collapses cleanly at 1024px for Customizer & narrow desktop widths
+    // 2. Hero split grid collapses cleanly at 1024px for Customizer & narrow desktop widths
     assert.match(
       styleCss,
       /@media\s*\(max-width:\s*1024px\)\s*\{\s*\.pf-hero-grid\s*\{\s*grid-template-columns:\s*1fr;\s*\}\s*\}/,
     );
 
-    // 4. inc/components/styles.php maintains full --wp-* dark-mode parity and prefers-color-scheme: dark
-    assert.ok(stylesPhp.includes(":root[data-theme=\"dark\"]"), `${archetype.id}: styles.php dark selector`);
+    // 3. inc/components/styles.php maintains full --wp-* dark-mode parity and prefers-color-scheme: dark
+    assert.ok(stylesPhp.includes(':root[data-theme="dark"]'), `${archetype.id}: styles.php dark selector`);
     assert.ok(stylesPhp.includes('@media (prefers-color-scheme: dark)'), `${archetype.id}: styles.php OS dark media query`);
     assert.ok(stylesPhp.includes("'--wp-ink'"), `${archetype.id}: styles.php dark --wp-ink override`);
     assert.ok(stylesPhp.includes("'--wp-bg'"), `${archetype.id}: styles.php dark --wp-bg override`);
     assert.ok(stylesPhp.includes("'--wp-border'"), `${archetype.id}: styles.php dark --wp-border override`);
 
-    // 5. Fallback hero gradients never use var(--wp-ink) (which flips bright white in dark mode)
+    // 4. Fallback hero gradients never use var(--wp-ink) (which flips bright white in dark mode)
     assert.equal(
       heroSlidePhp.includes('linear-gradient(135deg, var(--wp-primary), var(--wp-ink))'),
       false,
@@ -3221,7 +2784,7 @@ test('v1.10.5 fixes header wrapping/overflow, sticky override, hero collapse, da
     assert.ok(heroSlidePhp.includes('#0f172a 100%'));
     assert.ok(frontPagePhp.includes('#0f172a 100%'));
 
-    // 6. footer.php has balanced <div> tags and closes bottom-row conditional BEFORE </footer>
+    // 5. footer.php has balanced <div> tags and closes bottom-row conditional BEFORE </footer>
     const divOpens = (footerPhp.match(/<div\b/g) || []).length;
     const divCloses = (footerPhp.match(/<\/div>/g) || []).length;
     assert.equal(divOpens, divCloses, `${archetype.id}: footer.php div balance ${divOpens}/${divCloses}`);
@@ -3251,3 +2814,375 @@ test('v1.10.5 fixes header wrapping/overflow, sticky override, hero collapse, da
   assert.equal(loStyles.includes('prefers-color-scheme: dark'), false);
   assert.equal(loStyles.includes('[data-theme="dark"]'), false);
 });
+
+test('v1.10.6 Search & Dark Mode header buttons are disabled by default across blueprint & all 5 archetypes, with opt-in widget sync', () => {
+  assert.equal(DEFAULT_THEME_BLUEPRINT.chrome.showHeaderSearch, false);
+  assert.equal(DEFAULT_THEME_BLUEPRINT.chrome.showHeaderDarkToggle, false);
+
+  const defaultWidgets = resolveEffectiveHeaderWidgets(
+    DEFAULT_THEME_BLUEPRINT.chrome,
+    DEFAULT_THEME_BLUEPRINT.navItems,
+    true,
+  );
+  assert.equal(
+    defaultWidgets.some((w) => w.type === 'search'),
+    false,
+    'Default header should not include Search widget',
+  );
+  assert.equal(
+    defaultWidgets.some((w) => w.type === 'dark-toggle'),
+    false,
+    'Default header should not include Dark Mode toggle widget',
+  );
+  const navWidget = defaultWidgets.find((w) => w.type === 'nav-menu');
+  assert.ok(navWidget, 'Default header should include nav-menu widget');
+  assert.equal(navWidget.zone, 'right', 'Navigation widget should be aligned right by default');
+
+  // All 5 site archetypes disable Search and Dark Mode buttons by default
+  for (const archetype of WIZARD_SITE_ARCHETYPES) {
+    const bp = applyWizardSiteArchetype(DEFAULT_THEME_BLUEPRINT, archetype.id);
+    assert.equal(bp.chrome.showHeaderSearch, false, `${archetype.id}: showHeaderSearch default false`);
+    assert.equal(bp.chrome.showHeaderDarkToggle, false, `${archetype.id}: showHeaderDarkToggle default false`);
+
+    const files = generateWordPressThemeFiles(bp);
+    const starterSetupPhp = files.find((f) => f.path === 'inc/components/starter-setup.php')!.content;
+    assert.equal(
+      starterSetupPhp.includes('[pf_dark_toggle]'),
+      false,
+      `${archetype.id}: starter-setup.php must not seed [pf_dark_toggle] by default`,
+    );
+    assert.equal(
+      starterSetupPhp.includes('[pf_header_search'),
+      false,
+      `${archetype.id}: starter-setup.php must not seed [pf_header_search] by default`,
+    );
+  }
+
+  // Opting into Search & Dark Mode buttons via updateChromeWithWidgetSync seeds them on activation & renders in preview
+  const optedInChrome = updateChromeWithWidgetSync(
+    DEFAULT_THEME_BLUEPRINT.chrome,
+    { showHeaderSearch: true, showHeaderDarkToggle: true },
+    DEFAULT_THEME_BLUEPRINT.navItems,
+  );
+  const optedInBp = { ...DEFAULT_THEME_BLUEPRINT, chrome: optedInChrome };
+  const optedInFiles = generateWordPressThemeFiles(optedInBp);
+  const optedStarterPhp = optedInFiles.find((f) => f.path === 'inc/components/starter-setup.php')!.content;
+  const optedFunctionsPhp = optedInFiles.find((f) => f.path === 'functions.php')!.content;
+  const optedPreview = buildPreviewSrcDoc(optedInBp, { page: 'home' });
+
+  assert.ok(optedStarterPhp.includes('[pf_dark_toggle]'), 'Opt-in starter-setup seeds dark mode toggle widget');
+  assert.ok(optedStarterPhp.includes('[pf_header_search'), 'Opt-in starter-setup seeds search widget');
+  assert.ok(optedFunctionsPhp.includes('pf-theme-toggle'), 'functions.php implements pf-theme-toggle shortcode');
+  assert.ok(optedPreview.includes('data-pf-action="toggle-color-mode"'), 'Opt-in preview includes dark toggle');
+  assert.ok(optedPreview.includes('data-pf-action="toggle-search"'), 'Opt-in preview includes search toggle');
+});
+
+test('v1.15.0 Native WordPress navigation & mobile overlay work cleanly with zero mega menu engine or Blockcraft Pro artifacts', () => {
+  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
+  const byPath = new Map(files.map((f) => [f.path, f.content]));
+
+  // 1. ZERO Mega Menu or Blockcraft Pro files, walkers, widgets, bridges, or alignment controls
+  assert.equal(byPath.has('inc/mega-menu.php'), false, 'Export MUST NOT emit inc/mega-menu.php');
+  for (const file of files) {
+    for (const forbidden of [
+      'PF_Mega_Menu_Walker',
+      '_Mega_Menu_Widget',
+      '_mega_menu_section',
+      'mega-menu-1',
+      '/inc/mega-menu.php',
+      'blockcraft-pro',
+      'Blockcraft Pro',
+      'blockcraft',
+      'menu_panel_alignment',
+      'menu_panel_offset',
+      'menu_panel_contain',
+      'data-panel-align',
+      'data-panel-contain',
+      '--wp-menu-panel-offset',
+      'clampPanelToSiteWidth',
+      'pf-mega-panel',
+      'is-mega-open',
+    ]) {
+      assert.equal(
+        file.content.includes(forbidden),
+        false,
+        `${file.path} must not contain removed mega menu artifact "${forbidden}"`,
+      );
+    }
+  }
+
+  // 2. theme.json omits mega menu / Blockcraft Pro custom metadata
+  const themeJson = JSON.parse(byPath.get('theme.json')!);
+  assert.equal(themeJson.settings.custom.pluginSupport.blockcraftProMegaMenu, undefined);
+  assert.equal(themeJson.settings.custom.blockcraftPro, undefined);
+
+  // 3. header.php renders widgetized header; [pf_primary_nav] renders clean native wp_nav_menu()
+  const headerPhp = byPath.get('header.php')!;
+  const functionsPhp = byPath.get('functions.php')!;
+  const starterSetupPhp = byPath.get('inc/components/starter-setup.php')!;
+  const styleCss = byPath.get('style.css')!;
+  const themeJs = byPath.get('assets/js/theme.js')!;
+  assert.ok(headerPhp.includes('data-pf-widget-only="true"'));
+  assert.ok(headerPhp.includes("dynamic_sidebar( 'header-right' )"));
+  assert.ok(functionsPhp.includes('primary-navigation--native'));
+  assert.ok(functionsPhp.includes("'theme_location' => 'primary'"));
+  assert.ok(starterSetupPhp.includes('[pf_primary_nav'));
+
+  // 4. style.css includes overflow: visible for header zones + native multi-level .sub-menu & mobile drawer CSS
+  assert.ok(styleCss.includes('.site-header__widget {'));
+  assert.ok(styleCss.includes('.primary-navigation > ul,'));
+  assert.ok(styleCss.includes('.primary-navigation--native li.menu-item-has-children > .sub-menu'));
+  assert.ok(styleCss.includes('.site-header .widget_nav_menu li.menu-item-has-children > .sub-menu'));
+  assert.ok(styleCss.includes('.site-header__zone--right .primary-navigation--native .sub-menu li.menu-item-has-children > .sub-menu'));
+  assert.ok(styleCss.includes('.site-footer .widget_nav_menu ul.menu'));
+  assert.ok(styleCss.includes('@media (max-width: 960px)'));
+  assert.ok(styleCss.includes('body.pf-mobile-menu-open .site-header'));
+  assert.ok(styleCss.includes('.primary-navigation--native.is-open'));
+
+  // 5. theme.js preserves clean native mobile overlay
+  assert.ok(themeJs.includes("toggle.getAttribute('aria-controls')"));
+  assert.ok(themeJs.includes('pf-mobile-menu-open'));
+
+  // 6. Live Preview renders clean nav links with zero mega menu slots or preview dropdown panels
+  const previewHtml = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, {
+    page: 'home',
+    showPluginRegions: true,
+  });
+  assert.equal(previewHtml.includes('pf-mega-panel'), false);
+  assert.equal(previewHtml.includes('Blockcraft Pro'), false);
+  assert.equal(previewHtml.includes('pf-nav-dropdown'), false);
+  assert.equal(previewHtml.includes('data-panel-align'), false);
+  assert.ok(previewHtml.includes('class="pf-nav-link'));
+});
+
+test('v1.12.0 Full-Width Hero Slider layout is the default and renders an edge-to-edge SlideStudio Pro placeholder stage on Home only', () => {
+  // 1. Default blueprint & sanitizer allowlist
+  assert.equal(DEFAULT_THEME_BLUEPRINT.layoutStyle, 'full-width-hero-slider');
+  const normalized = normalizeBlueprint({ layoutStyle: 'full-width-hero-slider' }, DEFAULT_THEME_BLUEPRINT);
+  assert.equal(normalized.layoutStyle, 'full-width-hero-slider');
+
+  // 2. Live Preview renders edge-to-edge SlideStudio Pro placeholder on Home and NEVER on inner pages
+  const homePreview = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, {
+    page: 'home',
+    showPluginRegions: true,
+  });
+  assert.ok(homePreview.includes('pf-front-hero-fullwidth--slider-stage'));
+  assert.ok(homePreview.includes('data-pf-layout="full-width-hero-slider"'));
+  assert.ok(homePreview.includes('pf-hero-slider-stage'));
+  assert.ok(homePreview.includes('SlideStudio Pro Placeholder'));
+  assert.ok(homePreview.includes('[slidestudio_pro id=&quot;hero&quot;]'));
+  assert.ok(homePreview.includes('homepage-hero'));
+
+  const blogPreview = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, { page: 'blog' });
+  const contactPreview = buildPreviewSrcDoc(DEFAULT_THEME_BLUEPRINT, { page: 'contact' });
+  assert.equal(blogPreview.includes('data-pf-front-hero="true"'), false);
+  assert.equal(contactPreview.includes('data-pf-front-hero="true"'), false);
+  assert.equal(blogPreview.includes('data-pf-layout="full-width-hero-slider"'), false);
+  assert.equal(contactPreview.includes('data-pf-layout="full-width-hero-slider"'), false);
+
+  // 3. Exported WordPress files ship full-bleed SlideStudio Pro placeholder & safe activation handoff
+  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
+  const byPath = new Map(files.map((f) => [f.path, f.content]));
+
+  const frontPagePhp = byPath.get('front-page.php')!;
+  const heroSlideStudioPhp = byPath.get('template-parts/hero-slidestudio.php')!;
+  const starterSetupPhp = byPath.get('inc/components/starter-setup.php')!;
+  const styleCss = byPath.get('style.css')!;
+  const pluginsCompatCss = byPath.get('assets/css/plugins-compat.css')!;
+
+  assert.ok(frontPagePhp.includes('pf-front-hero-fullwidth--slider-stage'));
+  assert.ok(frontPagePhp.includes("is_active_sidebar( 'homepage-hero' )"));
+  assert.ok(frontPagePhp.includes("get_template_part( 'template-parts/hero', 'slidestudio' )"));
+
+  assert.ok(heroSlideStudioPhp.includes('slidestudio-container--fullwidth'));
+  assert.ok(heroSlideStudioPhp.includes('do_shortcode( \'[slidestudio_pro id="hero"]\' )'));
+  assert.ok(heroSlideStudioPhp.includes('data-pf-slidestudio-placeholder="true"'));
+  assert.ok(heroSlideStudioPhp.includes('SlideStudio Pro Full-Width Placeholder:'));
+  assert.ok(heroSlideStudioPhp.includes("current_user_can( 'edit_theme_options' )"));
+
+  // Starter widget seeder gates SlideStudio Pro shortcode widget on active plugin detection (no raw shortcode leaks)
+  assert.ok(starterSetupPhp.includes('_is_slidestudio_active()'));
+  assert.ok(starterSetupPhp.includes("_insert_block_widget_if_empty( 'homepage-hero', $hero_markup )"));
+
+  // Full-bleed edge-to-edge CSS across style.css and plugins-compat.css
+  assert.ok(styleCss.includes('.pf-hero-slider-stage {'));
+  assert.ok(styleCss.includes('.pf-hero-slider-stage__scrim {'));
+  assert.ok(pluginsCompatCss.includes('.slidestudio-container--fullwidth'));
+
+  // 4. Switching to asymmetric-split preserves the classic two-column split hero layout
+  const splitBp = { ...DEFAULT_THEME_BLUEPRINT, layoutStyle: 'asymmetric-split' as const };
+  const splitPreview = buildPreviewSrcDoc(splitBp, { page: 'home' });
+  assert.equal(splitPreview.includes('data-pf-layout="full-width-hero-slider"'), false);
+  assert.ok(splitPreview.includes('data-pf-layout="asymmetric-split"'));
+  assert.ok(splitPreview.includes('class="pf-hero-grid"'));
+  const splitFiles = generateWordPressThemeFiles(splitBp);
+  const splitHeroPhp = new Map(splitFiles.map((f) => [f.path, f.content])).get('template-parts/hero-slidestudio.php')!;
+  assert.ok(splitHeroPhp.includes('<div class="pf-hero-grid">'));
+});
+
+test('v1.13.0 Header and footer are 100% widget-driven with dynamic copyright/date shortcodes and activation auto-seeding', () => {
+  assert.ok(APP_VERSION.length > 0);
+
+  // 1. Dynamic copyright & date shortcode evaluator handles [pf_year], start_year, [pf_date], [pf_site_name], and [pf_copyright]
+  const refDate = new Date(2026, 11, 27); // December 27, 2026
+  assert.equal(formatCopyrightYearRange('2022', 2026), '2022–2026');
+  assert.equal(formatCopyrightYearRange('2026', 2026), '2026');
+  assert.equal(formatCopyrightYearRange('invalid', 2026), '2026');
+
+  const evaluatedDefault = evaluateDynamicWidgetShortcodes(
+    '© [pf_year] [pf_site_name]. All rights reserved. Updated [pf_date format="F j, Y"].',
+    { siteName: 'Atelier Nord', now: refDate },
+  );
+  assert.equal(
+    evaluatedDefault,
+    '© 2026 Atelier Nord. All rights reserved. Updated December 27, 2026.',
+  );
+
+  const evaluatedRange = evaluateDynamicWidgetShortcodes(
+    '[pf_copyright start_year="2020" show_date="true" date_format="Y-m-d"]',
+    { siteName: 'Atelier Nord', now: refDate },
+  );
+  assert.equal(evaluatedRange, '© 2020–2026 Atelier Nord. All rights reserved. · 2026-12-27');
+
+  // 2. Default footer widgets include Dynamic Copyright & Date inside Column 1 (zero hardcoded bottom bar)
+  const defaultFooterWidgets = resolveEffectiveFooterWidgets(
+    DEFAULT_THEME_BLUEPRINT.chrome,
+    DEFAULT_THEME_BLUEPRINT.navItems,
+  );
+  const copyrightWidget = defaultFooterWidgets.find((w) => w.type === 'copyright');
+  assert.ok(copyrightWidget, 'Default footer includes a copyright widget');
+  assert.equal(copyrightWidget.column, 1, 'Default copyright widget lives in Footer Column 1');
+  const copyrightTemplate = buildCopyrightShortcodeTemplate(copyrightWidget);
+  assert.ok(
+    copyrightTemplate.primaryLine.includes('[pf_year]'),
+    'Copyright widget template uses [pf_year] shortcode',
+  );
+
+  // 3. Exported header.php and footer.php are strictly widget-driven (zero hardcoded fallbacks or .site-footer__bottom)
+  const customBp = {
+    ...DEFAULT_THEME_BLUEPRINT,
+    chrome: {
+      ...DEFAULT_THEME_BLUEPRINT.chrome,
+      showAnnouncementBar: true,
+      announcementText: 'Autumn Update [pf_year] — Live Today',
+      footerWidgets: defaultFooterWidgets.map((w) =>
+        w.type === 'copyright'
+          ? { ...w, startYear: '2021', dateFormat: 'F j, Y' as const }
+          : w,
+      ),
+    },
+  };
+  const files = generateWordPressThemeFiles(customBp);
+  const byPath = new Map(files.map((f) => [f.path, f.content]));
+
+  const headerPhp = byPath.get('header.php')!;
+  const footerPhp = byPath.get('footer.php')!;
+  const functionsPhp = byPath.get('functions.php')!;
+  const starterSetupPhp = byPath.get('inc/components/starter-setup.php')!;
+  const themeSetupPhp = byPath.get('inc/theme-setup.php')!;
+  const styleCss = byPath.get('style.css')!;
+
+  // Strictly dynamic_sidebar in header.php & footer.php
+  assert.ok(headerPhp.includes('data-pf-widget-only="true"'));
+  assert.ok(headerPhp.includes("dynamic_sidebar( 'header-top-row' )"));
+  assert.ok(headerPhp.includes("dynamic_sidebar( 'header-left' )"));
+  assert.ok(headerPhp.includes("dynamic_sidebar( 'header-center' )"));
+  assert.ok(headerPhp.includes("dynamic_sidebar( 'header-right' )"));
+  assert.ok(headerPhp.includes("dynamic_sidebar( 'header-bottom-row' )"));
+  assert.equal(headerPhp.includes('pf-announcement-bar'), false, 'header.php must not hardcode announcement HTML');
+  assert.equal(headerPhp.includes('wp_nav_menu('), false, 'header.php must not hardcode fallback wp_nav_menu');
+  assert.equal(headerPhp.includes('site-branding__monogram'), false, 'header.php must not hardcode brand monogram');
+
+  assert.ok(footerPhp.includes('data-pf-widget-only="true"'));
+  assert.ok(footerPhp.includes("dynamic_sidebar( 'footer-top-row' )"));
+  assert.ok(footerPhp.includes("dynamic_sidebar( 'footer-1' )"));
+  assert.ok(footerPhp.includes("dynamic_sidebar( 'footer-2' )"));
+  assert.ok(footerPhp.includes("dynamic_sidebar( 'footer-3' )"));
+  assert.equal(footerPhp.includes('site-footer__bottom'), false, 'footer.php must not render a hardcoded .site-footer__bottom bar');
+  assert.equal(footerPhp.includes('gmdate('), false, 'footer.php must not hardcode gmdate() copyright markup');
+
+  // 4. functions.php enables do_shortcode on Text & Block widgets and registers all dynamic shortcodes
+  assert.ok(functionsPhp.includes("add_filter( 'widget_text', 'do_shortcode' )"));
+  assert.ok(functionsPhp.includes("add_filter( 'widget_block_content', 'do_shortcode' )"));
+  for (const tag of [
+    'pf_year',
+    'current_year',
+    'pf_date',
+    'current_date',
+    'pf_site_name',
+    'site_name',
+    'pf_copyright',
+    'copyright',
+    'pf_site_brand',
+    'pf_primary_nav',
+    'pf_dark_toggle',
+    'pf_woo_cart',
+    'pf_header_search',
+  ]) {
+    assert.ok(functionsPhp.includes(`add_shortcode( '${tag}'`), `functions.php must register [${tag}] shortcode`);
+  }
+
+  // 5. starter-setup.php auto-seeds header & footer widgets (including Dynamic Copyright & Date) without overwriting user edits
+  assert.ok(starterSetupPhp.includes('_insert_block_widgets_if_empty'));
+  assert.ok(starterSetupPhp.includes("'header-top-row'"));
+  assert.ok(starterSetupPhp.includes("'header-left'"));
+  assert.ok(starterSetupPhp.includes("'header-right'"));
+  assert.ok(starterSetupPhp.includes('[pf_site_brand]'));
+  assert.ok(starterSetupPhp.includes('[pf_primary_nav'));
+  assert.ok(starterSetupPhp.includes('site-footer__copyright'));
+  assert.ok(starterSetupPhp.includes('start_year="2021"'));
+  assert.ok(starterSetupPhp.includes('[pf_date format="F j, Y"]'));
+  assert.ok(starterSetupPhp.includes("'header_ready'"));
+  assert.ok(themeSetupPhp.includes('Header Widget Zones'));
+  assert.ok(styleCss.includes('.site-footer__copyright'));
+
+  // 6. Live Preview renders the Dynamic Copyright & Date widget inside Footer Column 1 with zero hardcoded bottom bar
+  const previewHtml = buildPreviewSrcDoc(customBp, { page: 'home' });
+  const currentYear = String(new Date().getFullYear());
+  assert.ok(previewHtml.includes('data-pf-widget-only="true"'));
+  assert.ok(previewHtml.includes('class="pf-footer-widget pf-footer-copyright"'));
+  assert.ok(previewHtml.includes(`2021–${currentYear}`));
+  assert.ok(previewHtml.includes(`Autumn Update ${currentYear} — Live Today`));
+  assert.equal(previewHtml.includes('class="pf-footer-bottom"'), false, 'Live preview must not render hardcoded .pf-footer-bottom');
+});
+
+test('v1.15.0 Preview-free WordPress Widgets editor for navigation menus and clean My Default Stack round-trip', () => {
+  assert.equal(APP_VERSION, '1.15.0');
+
+  // 1. My Default Stack extracts & reapplies cleanly without mega menu / blockcraftPro keys
+  const extractedStack = extractDefaultStackFromBlueprint(DEFAULT_THEME_BLUEPRINT);
+  const sanitizedStack = sanitizeStudioDefaultStack(extractedStack, DEFAULT_THEME_BLUEPRINT);
+  assert.ok(sanitizedStack);
+  assert.equal(
+    (sanitizedStack.pluginsInstaller as unknown as Record<string, unknown>).blockcraftPro,
+    undefined,
+  );
+  const reapplied = applyDefaultStackToBlueprint(DEFAULT_THEME_BLUEPRINT, sanitizedStack);
+  assert.equal(
+    (reapplied.plugins as unknown as Record<string, unknown>).blockcraftPro,
+    undefined,
+  );
+
+  // 2. Preview structural key stays deterministic
+  const keyDefault = buildPreviewStructuralKey(DEFAULT_THEME_BLUEPRINT, { page: 'home' });
+  assert.ok(keyDefault.length > 0);
+
+  // 3. Exported WordPress files preserve preview-free Widgets editor behavior for [pf_primary_nav]
+  const files = generateWordPressThemeFiles(DEFAULT_THEME_BLUEPRINT);
+  const byPath = new Map(files.map((f) => [f.path, f.content]));
+  const functionsPhp = byPath.get('functions.php')!;
+  const readmeTxt = byPath.get('README.txt')!;
+
+  assert.ok(functionsPhp.includes('data-pf-nav-placeholder="true"'));
+  assert.ok(functionsPhp.includes('! is_customize_preview()'));
+  assert.ok(functionsPhp.includes('atelier_nord_widgets_editor_no_menu_preview_css'));
+  assert.ok(functionsPhp.includes("add_action( 'admin_head-widgets.php'"));
+  assert.ok(functionsPhp.includes("add_action( 'enqueue_block_editor_assets'"));
+  assert.ok(readmeTxt.includes('preview-free placeholder inside Appearance > Widgets'));
+});
+
+
+
+
+
+

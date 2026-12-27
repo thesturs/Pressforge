@@ -16,7 +16,6 @@ import {
   resolveRecentPostsConfig,
   resolveSeoConfig,
 } from '../utils/sanitizers';
-import { resolveEffectiveMegaMenu, resolveMegaMenuMobileSettings } from '../utils/megaMenu';
 import { getThemeUpdaterResolvedDetails } from '../utils/wpThemeUpdaterGenerator';
 
 interface OptionsGuidePanelProps {
@@ -83,12 +82,6 @@ export function OptionsGuidePanel({
     const rp = resolveRecentPostsConfig(blueprint.recentPostsConfig);
     const logoCfg = resolveBrandLogoConfig(blueprint.chrome);
     const brandMonogram = deriveBrandMonogram(blueprint.themeName);
-    const megaCfg = resolveEffectiveMegaMenu(blueprint);
-    const megaMobile = resolveMegaMenuMobileSettings(megaCfg);
-    const megaTopCount = megaCfg.items.filter((item) => item.parentId === null).length;
-    const megaEnabledParents = megaCfg.items.filter(
-      (item) => item.parentId === null && item.isMegaMenu,
-    ).length;
     const ff = blueprint.plugins.formaForge;
     const wc = blueprint.ecosystem.woocommerce;
     const ld = blueprint.ecosystem.learnDash;
@@ -206,9 +199,9 @@ export function OptionsGuidePanel({
             name: 'Layout Architecture',
             currentValue: blueprint.layoutStyle,
             whatItControls:
-              'Chooses the structural hero & content rhythm: Asymmetric Split (two-column hero with SlideStudio media stage), Editorial Grid (balanced publication rhythm), Minimal Studio (centered single-column typography focus), or Magazine Hub (media-heavy split showcasing visual stories).',
+              'Chooses the structural hero & content rhythm: Full-Width Hero Slider (Default — edge-to-edge SlideStudio Pro homepage placeholder stage), Asymmetric Split (two-column hero with SlideStudio media stage), Editorial Grid (balanced publication rhythm), Minimal Studio (centered single-column typography focus), or Magazine Hub (media-heavy split showcasing visual stories).',
             wordPressImpact:
-              'Shapes the CSS Grid layout rules in style.css, front-page.php section structure, and Live Preview composition.',
+              'Shapes the CSS Grid & full-bleed slider stage rules in style.css, front-page.php, template-parts/hero-slidestudio.php, and Live Preview composition.',
           },
           {
             id: 'typography-pairing',
@@ -227,30 +220,28 @@ export function OptionsGuidePanel({
             whatItControls:
               'Displays a crisp rounded monogram icon badge alongside your site title before a custom logo image is uploaded. Upload a PNG/JPG/WebP logo (≤ 2 MB) to replace the monogram, or switch to Text Only (or remove the logo) to render clean styled site title text with an optional tagline.',
             wordPressImpact:
-              'Bundles assets/images/brand-logo.<ext> when uploaded, wires deterministic 3-step branding logic in header.php (Custom Logo -> Bundled Logo -> Monogram Placeholder -> Text-Only Fallback), and exposes Logo Display Mode and Show Site Tagline in Appearance -> Customize -> Theme Options -> Header & Scroll.',
-            action: { label: 'Inspect header.php', type: 'file', target: 'header.php' },
+              'Bundles assets/images/brand-logo.<ext> when uploaded, powers the [pf_site_brand] shortcode seeded into header-left (Custom Logo -> Bundled Logo -> Monogram Placeholder -> Text-Only Fallback), and exposes Logo Display Mode and Show Site Tagline in Appearance -> Customize -> Theme Options -> Header & Scroll.',
+            action: { label: 'Inspect functions.php', type: 'file', target: 'functions.php' },
           },
           {
             id: 'header-footer-chrome',
-            name: 'Navigation & Footer Widget Builder, Header Layout & Announcement Bar',
-            currentValue: `${blueprint.chrome.headerLayout} (${blueprint.chrome.headerBehavior}) · ${blueprint.chrome.footerColumns}-col footer`,
+            name: '100% Widget-Driven Header & Footer Builder + Dynamic Copyright',
+            currentValue: `${blueprint.chrome.headerLayout} (${blueprint.chrome.headerBehavior}) · ${blueprint.chrome.footerColumns}-col footer · Widget-Only`,
             whatItControls:
-              'Compose your Navigation header across 3 visual zones (Left, Center, Right) using modular widgets (Brand, Primary Menu, CTA Button, Search Drawer/Inline, WooCommerce Cart, Light/Dark Toggle, Social Links, Contact Note, or Custom Shortcode) and assemble 2/3/4-column Footers using Brand Bio, Link Lists, Newsletter Signup, Contact Card, Social Channels, CTA Card, Recent Posts Feed, and Custom Widgets.',
+              'Compose your entire header across Left, Center, Right, and Announcement Bar zones (Brand, Header Navigation, CTA Button, Search, WooCommerce Cart, Light/Dark Toggle, Social Links, Contact Note, Announcement Banner, or Custom Shortcode) and assemble 2/3/4-column Footers including the Dynamic Copyright & Date widget ([pf_year], [pf_date], [pf_site_name], [pf_copyright]) right inside Footer Columns—with zero hardcoded copyright bar.',
             wordPressImpact:
-              'Registers header-left, header-center, header-right, and footer-1..N sidebars via register_sidebar() in functions.php, outputs dynamic_sidebar() with complete widget fallbacks in header.php and footer.php, and mirrors configured widgets into Gutenberg FSE parts/header.html and parts/footer.html.',
-            action: { label: 'Inspect header.php', type: 'file', target: 'header.php' },
+              'Renders header.php and footer.php strictly through dynamic_sidebar() (header-top-row, header-left, header-center, header-right, header-bottom-row, footer-top-row, footer-1..N) with zero hardcoded fallback HTML, enables do_shortcode on widget_text and widget_block_content, registers dynamic date/copyright and chrome shortcodes in functions.php, and auto-seeds all configured widgets into empty zones on theme activation via inc/components/starter-setup.php.',
+            action: { label: 'Inspect footer.php', type: 'file', target: 'footer.php' },
           },
           {
-            id: 'wordpress-mega-menu-builder',
-            name: 'WordPress-Style Visual Mega Menu & Responsive Mobile Overlay',
-            currentValue: megaCfg.enabled
-              ? `Enabled (${megaCfg.triggerMode}) · ${megaTopCount} top-level · ${megaEnabledParents} mega panels · Mobile < ${megaMobile.mobileBreakpointPx}px`
-              : `Disabled (Standard nav links · Mobile < ${megaMobile.mobileBreakpointPx}px)`,
+            id: 'native-navigation-widgets',
+            name: 'Native WordPress Navigation & Preview-Free Widgets Editor',
+            currentValue: `${blueprint.navItems.length} links · [pf_primary_nav]`,
             whatItControls:
-              'Automatically enabled and pre-populated with your current site pages (Home, Blog, Shop, Courses, Contact Us). Organize navigation in a familiar WordPress Appearance -> Menus nested tree (drag & drop or indent/outdent from Top-Level -> Columns -> Links) with 2–4 column panels, curated SVG icons, badges, descriptions, featured image cards, optional promo cards, live embedded widgets, and an automatic full-screen mobile overlay with accordions below your chosen breakpoint (600–1280px, 1024px default), plus global and per-item mobile visibility controls.',
+              'Renders clean native WordPress navigation (wp_nav_menu) with multi-level desktop .sub-menu dropdowns and an accessible mobile overlay drawer, while displaying a compact placeholder inside WordPress Appearance -> Widgets so the Widgets editor stays clutter-free.',
             wordPressImpact:
-              'Exports inc/mega-menu.php with native Appearance -> Menus custom fields (including per-item Hide on Mobile via _pf_mega_hide_mobile), 4 registered Mega Menu Widget Areas (mega-menu-1..4), an accessible Walker_Nav_Menu renderer, dynamic Customizer breakpoint & mobile widget/promo visibility controls under Appearance -> Customize -> Theme Options -> Mega Menu, and automatic starter-setup menu & widget seeding.',
-            action: { label: 'Inspect mega-menu.php', type: 'file', target: 'inc/mega-menu.php' },
+              'Seeds [pf_primary_nav] into header-right on theme activation, renders native wp_nav_menu() on the frontend and Customizer preview, and suppresses bulky expanded menu previews inside Appearance -> Widgets via functions.php.',
+            action: { label: 'Inspect functions.php', type: 'file', target: 'functions.php' },
           },
           {
             id: 'fixed-header-height-scroll',
@@ -267,12 +258,12 @@ export function OptionsGuidePanel({
           },
           {
             id: 'starter-pages-basic-nav',
-            name: 'Unified 3-Step Theme Setup, Starter Pages, Widgets & JSON Transfer',
+            name: 'Unified 3-Step Theme Setup, Auto-Seeded Widgets & JSON Transfer',
             currentValue: `${blueprint.navItems.join(' · ')}`,
             whatItControls:
-              'Preconfigures Home, Blog, and Contact Us pages, Basic Navigation, Homepage Hero & Footer starter widgets, and sample posts—automatically on fresh installs and re-runnable anytime from Appearance -> Theme Setup, alongside allowlisted JSON settings export/import and a consolidated Theme Options Customizer panel.',
+              'Preconfigures Home, Blog, and Contact Us pages, Basic Navigation, Homepage Hero, Header zones (header-top-row, header-left, header-center, header-right), Footer columns (including Dynamic Copyright & Date), and sample posts—automatically on fresh installs without overwriting edits and re-runnable anytime from Appearance -> Theme Setup, alongside allowlisted JSON settings export/import.',
             wordPressImpact:
-              'Exports inc/theme-setup.php and inc/components/starter-setup.php, safely creates missing starter pages/menus/widgets/posts without overwriting existing content, and groups all theme Customizer sections under one top-level Theme Options panel.',
+              'Exports inc/theme-setup.php and inc/components/starter-setup.php, idempotently populates empty widget areas on theme activation, displays live readiness checks (including Header & Footer Widget Zones), and groups all theme Customizer sections under one top-level Theme Options panel.',
             action: {
               label: 'Inspect theme-setup.php',
               type: 'file',
@@ -286,9 +277,9 @@ export function OptionsGuidePanel({
               ? 'Block Theme Mode (templates/front-page.html)'
               : 'Hybrid PHP Active (front-page.php)',
             whatItControls:
-              'Follows standard WordPress Template Hierarchy so only the Homepage (front-page.php) renders the full-width hero slider region, while every standard page (page.php, Blog, Contact Us) displays a clean unified Page Title Band under the identical header and navigation.',
+              'Follows standard WordPress Template Hierarchy so only the Homepage (front-page.php) renders the edge-to-edge full-width SlideStudio Pro hero slider placeholder stage, while every standard page (page.php, Blog, Contact Us) displays a clean unified Page Title Band under the identical header and navigation.',
             wordPressImpact:
-              'Registers the "Homepage Full-Width Hero Slider" (homepage-hero) widget area in functions.php and renders it edge-to-edge inside front-page.php, falling back automatically to SlideStudio Pro (template-parts/hero-slidestudio.php) or the built-in hero showcase. Standard pages render template-parts/page-title-band.php with zero hero slider.',
+              'Registers the "Homepage Full-Width Hero Slider" (homepage-hero) widget area in functions.php and renders it edge-to-edge inside front-page.php, auto-rendering SlideStudio Pro ([slidestudio_pro id="hero"]) at 100% width once activated—and showing a clean full-bleed visual placeholder (never raw shortcode text) until the plugin is installed. Standard pages render template-parts/page-title-band.php with zero hero slider.',
             action: {
               label: 'Inspect front-page.php',
               type: 'file',
@@ -523,7 +514,7 @@ export function OptionsGuidePanel({
                 ? `${activeInstallerPlugins.length} plugins in Appearance -> Theme Setup`
                 : 'Disabled',
             whatItControls:
-              'Pre-populates SlideStudio Pro, FormaForge, and Blockcraft Pro plus any custom plugins via GitHub/HTTPS .zip URLs or bundled local .zip uploads. Use My Default Stack to save your preferred plugin URLs, header heights, scroll behavior, logo display mode, and WooCommerce/LearnDash defaults to local storage and Cloud Sync for instant reuse on future themes.',
+              'Pre-populates SlideStudio Pro and FormaForge plus any custom plugins via GitHub/HTTPS .zip URLs or bundled local .zip uploads. Use My Default Stack to save your preferred plugin URLs, header heights, scroll behavior, logo display mode, and WooCommerce/LearnDash defaults to local storage and Cloud Sync for instant reuse on future themes.',
             wordPressImpact:
               'Exports inc/plugin-installer.php and inc/theme-setup.php (plus bundled .zip files under inc/plugins/) to show a dismissible WordPress Admin notice and Step 1 of Appearance -> Theme Setup with one-click Install & Activate buttons.',
             action:

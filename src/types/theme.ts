@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.10.5';
+export const APP_VERSION = '1.15.0';
 
 export type BuilderMode = 'wizard' | 'upgrade' | 'advanced-ai';
 
@@ -12,6 +12,7 @@ export interface StreamProgressState {
 }
 
 export type LayoutStyle =
+  | 'full-width-hero-slider'
   | 'editorial-grid'
   | 'asymmetric-split'
   | 'minimal-studio'
@@ -51,6 +52,7 @@ export type HeaderWidgetType =
   | 'dark-toggle'
   | 'social-links'
   | 'contact-info'
+  | 'announcement'
   | 'custom-slot';
 
 export interface HeaderWidgetItem {
@@ -68,6 +70,8 @@ export interface HeaderWidgetItem {
 
 export type FooterWidgetColumn = 1 | 2 | 3 | 4;
 
+export type CopyrightDateFormat = 'none' | 'F j, Y' | 'Y-m-d' | 'M j, Y' | 'j F Y';
+
 export type FooterWidgetType =
   | 'brand-bio'
   | 'link-list'
@@ -76,6 +80,7 @@ export type FooterWidgetType =
   | 'social-links'
   | 'cta-card'
   | 'recent-posts'
+  | 'copyright'
   | 'custom-widget';
 
 export interface FooterWidgetLink {
@@ -99,103 +104,9 @@ export interface FooterWidgetItem {
   address?: string;
   socialChannels?: string[];
   postCount?: number;
+  startYear?: string;
+  dateFormat?: CopyrightDateFormat;
   shortcode?: string;
-}
-
-export type MegaMenuTriggerMode = 'hover-click' | 'click';
-
-export type MegaMenuPanelWidth = 'container' | 'full' | 'auto';
-
-export type MegaMenuItemSourceType = 'page' | 'custom' | 'widget';
-
-export type MegaMenuIconKey =
-  | 'none'
-  | 'home'
-  | 'compass'
-  | 'layers'
-  | 'shopping-bag'
-  | 'tag'
-  | 'graduation-cap'
-  | 'book-open'
-  | 'file-text'
-  | 'mail'
-  | 'sparkles'
-  | 'star'
-  | 'grid'
-  | 'users'
-  | 'briefcase'
-  | 'award'
-  | 'zap'
-  | 'shield'
-  | 'globe'
-  | 'phone';
-
-export type MegaMenuWidgetType =
-  | 'none'
-  | 'search'
-  | 'newsletter'
-  | 'recent-posts'
-  | 'promo-card'
-  | 'contact-info'
-  | 'cta-card'
-  | 'wp-widget-area';
-
-export type MegaMenuWidgetAreaSlot =
-  | 'mega-menu-1'
-  | 'mega-menu-2'
-  | 'mega-menu-3'
-  | 'mega-menu-4';
-
-export interface MegaMenuPromoCardConfig {
-  enabled: boolean;
-  eyebrow: string;
-  title: string;
-  description: string;
-  ctaLabel: string;
-  ctaUrl: string;
-  imageIndex: number;
-  imageUrl?: string;
-}
-
-export interface MegaMenuFeaturedImageConfig {
-  enabled: boolean;
-  imageIndex: number;
-  imageUrl?: string;
-}
-
-export interface MegaMenuItem {
-  id: string;
-  parentId: string | null;
-  label: string;
-  url: string;
-  sourceType: MegaMenuItemSourceType;
-  pageKey?: PreviewPage;
-  isMegaMenu?: boolean;
-  columns?: 2 | 3 | 4;
-  panelWidth?: MegaMenuPanelWidth;
-  hideColumnTitle?: boolean;
-  description?: string;
-  badge?: string;
-  icon?: MegaMenuIconKey;
-  featuredImage?: MegaMenuFeaturedImageConfig;
-  promoCard?: MegaMenuPromoCardConfig;
-  widgetType?: MegaMenuWidgetType;
-  widgetAreaSlot?: MegaMenuWidgetAreaSlot;
-  widgetHeading?: string;
-  widgetText?: string;
-  widgetButtonLabel?: string;
-  widgetButtonUrl?: string;
-  widgetShortcode?: string;
-  hideOnMobile?: boolean;
-}
-
-export interface MegaMenuConfig {
-  enabled: boolean;
-  triggerMode: MegaMenuTriggerMode;
-  mobileBreakpointPx?: number;
-  showWidgetsOnMobile?: boolean;
-  showPromoCardsOnMobile?: boolean;
-  items: MegaMenuItem[];
 }
 
 export type WorkspaceTab = 'preview' | 'css' | 'files' | 'themes' | 'plugins' | 'guide';
@@ -275,6 +186,7 @@ export interface ThemeChromeConfig {
   announcementText: string;
   showHeaderSearch: boolean;
   showHeaderCart: boolean;
+  showHeaderDarkToggle?: boolean;
   footerColumns: 2 | 3 | 4;
   showFooterNewsletter: boolean;
   headerWidgets?: HeaderWidgetItem[];
@@ -418,9 +330,8 @@ export interface StudioDefaultStack {
     showAnnouncementBar: boolean;
     showHeaderSearch: boolean;
     showHeaderCart: boolean;
+    showHeaderDarkToggle?: boolean;
     showFooterNewsletter: boolean;
-    megaMenuEnabled?: boolean;
-    megaMenuTriggerMode?: MegaMenuTriggerMode;
   };
   kadence: KadenceArchitectureConfig;
   woocommerce: WooCommerceCompatConfig;
@@ -570,7 +481,6 @@ export interface WordPressThemeBlueprint {
   tags: string[];
   layoutStyle: LayoutStyle;
   navItems: string[];
-  megaMenu?: MegaMenuConfig;
   colors: ThemeColors;
   typography: ThemeTypography;
   chrome: ThemeChromeConfig;

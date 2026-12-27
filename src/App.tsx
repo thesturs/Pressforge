@@ -25,7 +25,6 @@ import {
   type BundledLogoAsset,
   type BundledPluginZipAsset,
   type GenerationMode,
-  type MegaMenuConfig,
   type MobileNavView,
   type PreviewColorMode,
   type PreviewPage,
@@ -41,7 +40,6 @@ import {
 } from './types/theme';
 import { DEFAULT_THEME_BLUEPRINT, STARTER_BRIEF_PRESETS } from './utils/themePresets';
 import { normalizeBlueprint } from './utils/sanitizers';
-import { extractTopLevelNavLabels } from './utils/megaMenu';
 import {
   applyDefaultStackToBlueprint,
   clearLocalDefaultStack,
@@ -156,7 +154,6 @@ export default function App() {
   const [previewColorMode, setPreviewColorMode] = useState<PreviewColorMode>('light');
   const [showPluginRegions, setShowPluginRegions] = useState<boolean>(false);
   const [directEditMode, setDirectEditMode] = useState<boolean>(false);
-  const [pinnedMegaMenuId, setPinnedMegaMenuId] = useState<string | null>(null);
   const [cssSplitPreviewOpen, setCssSplitPreviewOpen] = useState<boolean>(true);
   const [streamProgress, setStreamProgress] = useState<StreamProgressState | null>(null);
 
@@ -350,26 +347,6 @@ export default function App() {
   const handleInlineFieldEdit = useCallback(
     (fieldKey: string, value: string) => {
       handleUpdateBlueprint((prev) => applyInlineFieldEdit(prev, fieldKey, value));
-    },
-    [handleUpdateBlueprint],
-  );
-
-  const handleUpdateMegaMenu = useCallback(
-    (nextMegaMenu: MegaMenuConfig) => {
-      handleUpdateBlueprint((prev) => {
-        const syncedNavItems = extractTopLevelNavLabels(nextMegaMenu.items, prev.navItems);
-        const updatedHeaderWidgets = prev.chrome.headerWidgets?.map((widget) =>
-          widget.type === 'nav-menu' ? { ...widget, items: syncedNavItems } : widget,
-        );
-        return {
-          ...prev,
-          navItems: syncedNavItems,
-          megaMenu: nextMegaMenu,
-          chrome: updatedHeaderWidgets
-            ? { ...prev.chrome, headerWidgets: updatedHeaderWidgets }
-            : prev.chrome,
-        };
-      });
     },
     [handleUpdateBlueprint],
   );
@@ -1370,9 +1347,6 @@ export default function App() {
               onSaveDefaultStack={handleSaveDefaultStack}
               onApplyDefaultStack={handleApplyDefaultStack}
               onClearDefaultStack={handleClearDefaultStack}
-              onUpdateMegaMenu={handleUpdateMegaMenu}
-              pinnedMegaMenuId={pinnedMegaMenuId}
-              onPinMegaMenu={setPinnedMegaMenuId}
               onOpenSaveToDrive={() => setSaveToDriveOpen(true)}
               onOpenThemesLibrary={() => handleSelectDesktopTab('themes')}
             />
@@ -1443,10 +1417,6 @@ export default function App() {
               onSaveDefaultStack={handleSaveDefaultStack}
               onApplyDefaultStack={handleApplyDefaultStack}
               onClearDefaultStack={handleClearDefaultStack}
-              onUpdateMegaMenu={handleUpdateMegaMenu}
-              pinnedMegaMenuId={pinnedMegaMenuId}
-              onPinMegaMenu={setPinnedMegaMenuId}
-              onOpenFullMegaMenu={() => handleSelectDesktopTab('css')}
               onOpenSaveToDrive={() => setSaveToDriveOpen(true)}
               onOpenThemesLibrary={() => handleSelectDesktopTab('themes')}
             />
@@ -1581,7 +1551,6 @@ export default function App() {
                   isGenerating={isGenerating || isRefining}
                   heroImageDataUrl={bundledHeroAsset?.dataUrl ?? null}
                   logoAsset={bundledLogoAsset}
-                  pinnedMegaMenuId={pinnedMegaMenuId}
                 />
               )}
 
@@ -1589,9 +1558,6 @@ export default function App() {
             <CssTokensPanel
               blueprint={blueprint}
               onUpdateBlueprint={handleUpdateBlueprint}
-              onUpdateMegaMenu={handleUpdateMegaMenu}
-              pinnedMegaMenuId={pinnedMegaMenuId}
-              onPinMegaMenu={setPinnedMegaMenuId}
               splitPreviewOpen={cssSplitPreviewOpen}
               onToggleSplitPreview={() => setCssSplitPreviewOpen((prev) => !prev)}
               onPaletteModeChange={setPreviewColorMode}
@@ -1615,7 +1581,6 @@ export default function App() {
                   isGenerating={isGenerating || isRefining}
                   heroImageDataUrl={bundledHeroAsset?.dataUrl ?? null}
                   logoAsset={bundledLogoAsset}
-                  pinnedMegaMenuId={pinnedMegaMenuId}
                 />
               }
             />

@@ -5,6 +5,7 @@ import type {
   WordPressThemeBlueprint,
 } from '../types/theme';
 import {
+  buildCopyrightShortcodeTemplate,
   resolveEffectiveFooterWidgets,
   resolveEffectiveHeaderWidgets,
   sanitizeWidgetUrl,
@@ -650,6 +651,12 @@ function buildBlockPartHeaderHtml(bp: WordPressThemeBlueprint): string {
         return `\t\t<!-- wp:social-links {"size":"has-small-icon-size"} --><ul class="wp-block-social-links has-small-icon-size"></ul><!-- /wp:social-links -->`;
       case 'contact-info':
         return `\t\t<!-- wp:paragraph --><p><a href="${escapeHtml(sanitizeWidgetUrl(w.url, '#contact'))}">${escapeHtml(w.label || 'hello@studio.example')}</a></p><!-- /wp:paragraph -->`;
+      case 'announcement': {
+        const noticeText = escapeHtml(w.label || bp.chrome.announcementText || 'New release available.');
+        return w.url && w.url !== '#'
+          ? `\t\t<!-- wp:paragraph {"className":"site-header__announcement"} --><p class="site-header__announcement"><a href="${escapeHtml(sanitizeWidgetUrl(w.url, '#'))}">${noticeText}</a></p><!-- /wp:paragraph -->`
+          : `\t\t<!-- wp:paragraph {"className":"site-header__announcement"} --><p class="site-header__announcement">${noticeText}</p><!-- /wp:paragraph -->`;
+      }
       case 'custom-slot':
         return w.shortcode
           ? `\t\t<!-- wp:shortcode -->${escapeHtml(w.shortcode)}<!-- /wp:shortcode -->`
@@ -697,10 +704,21 @@ function buildBlockPartFooterHtml(bp: WordPressThemeBlueprint): string {
         return `\t\t\t<!-- wp:heading {"level":3} --><h3>${escapeHtml(w.title || 'Start a Project')}</h3><!-- /wp:heading -->\n\t\t\t<!-- wp:paragraph --><p>${escapeHtml(w.text || '')}</p><!-- /wp:paragraph -->\n\t\t\t<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="${escapeHtml(sanitizeWidgetUrl(w.buttonUrl, '#contact'))}">${escapeHtml(w.buttonLabel || 'Get in Touch')}</a></div><!-- /wp:button --></div><!-- /wp:buttons -->`;
       case 'recent-posts':
         return `\t\t\t<!-- wp:heading {"level":3} --><h3>${escapeHtml(w.title || 'Latest Posts')}</h3><!-- /wp:heading -->\n\t\t\t<!-- wp:latest-posts {"postsToShow":${w.postCount ?? 3}} /-->`;
+      case 'copyright': {
+        const escapeShortcodeNode = (raw: string) =>
+          raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const tpl = buildCopyrightShortcodeTemplate(w);
+        const dateBlock = tpl.dateLine
+          ? `\n\t\t\t<!-- wp:paragraph {"className":"site-footer__copyright-date"} --><p class="site-footer__copyright-date">${escapeShortcodeNode(tpl.dateLine)}</p><!-- /wp:paragraph -->`
+          : '';
+        return `\t\t\t<!-- wp:group {"className":"site-footer__copyright","layout":{"type":"constrained"}} --><div class="wp-block-group site-footer__copyright"><!-- wp:paragraph --><p>${escapeShortcodeNode(tpl.primaryLine)}</p><!-- /wp:paragraph -->${dateBlock}</div><!-- /wp:group -->`;
+      }
       case 'custom-widget':
         return w.shortcode
           ? `\t\t\t<!-- wp:heading {"level":3} --><h3>${escapeHtml(w.title || 'Widget')}</h3><!-- /wp:heading -->\n\t\t\t<!-- wp:shortcode -->${escapeHtml(w.shortcode)}<!-- /wp:shortcode -->`
           : `\t\t\t<!-- wp:heading {"level":3} --><h3>${escapeHtml(w.title || 'Widget')}</h3><!-- /wp:heading -->\n\t\t\t<!-- wp:paragraph --><p>${escapeHtml(w.text || '')}</p><!-- /wp:paragraph -->`;
+      default:
+        return '';
     }
   };
 
@@ -709,7 +727,7 @@ function buildBlockPartFooterHtml(bp: WordPressThemeBlueprint): string {
     const colWidgets = footerWidgets.filter((w) => w.column === col);
     columnsMarkup.push(`\t\t<!-- wp:column -->
 \t\t<div class="wp-block-column">
-${colWidgets.length > 0 ? colWidgets.map(renderBlockFooterWidget).join('\n') : `\t\t\t<!-- wp:paragraph --><p>${escapeHtml(bp.footerTagline)}</p><!-- /wp:paragraph -->`}
+${colWidgets.map(renderBlockFooterWidget).filter(Boolean).join('\n')}
 \t\t</div>
 \t\t<!-- /wp:column -->`);
   }

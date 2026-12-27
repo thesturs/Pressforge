@@ -32,7 +32,13 @@ const DISPLAY_FONTS = DISPLAY_FONT_OPTIONS.map((f) => f.family);
 
 const BODY_FONTS = BODY_FONT_OPTIONS.map((f) => f.family);
 
-const LAYOUT_STYLES = ['editorial-grid', 'asymmetric-split', 'minimal-studio', 'magazine-hub'];
+const LAYOUT_STYLES = [
+  'full-width-hero-slider',
+  'editorial-grid',
+  'asymmetric-split',
+  'minimal-studio',
+  'magazine-hub',
+];
 
 /**
  * Dynamically builds the JSON response schema containing only sections enabled

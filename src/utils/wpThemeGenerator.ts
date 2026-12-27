@@ -3,16 +3,13 @@ import {
   type BundledHeroImageAsset,
   type BundledLogoAsset,
   type BundledPluginZipAsset,
-  type FooterWidgetItem,
   type GeneratedThemeFile,
   type HeaderWidgetItem,
   type HeaderWidgetZone,
   type WordPressThemeBlueprint,
 } from '../types/theme';
 import {
-  resolveEffectiveFooterWidgets,
   resolveEffectiveHeaderWidgets,
-  sanitizeWidgetUrl,
 } from './chromeWidgets';
 import {
   escapeHtml,
@@ -41,12 +38,6 @@ import {
   getThemeUpdaterResolvedDetails,
   isThemeUpdaterConfigured,
 } from './wpThemeUpdaterGenerator';
-import {
-  generateWpMegaMenuCss,
-  generateWpMegaMenuJs,
-  generateWpMegaMenuPhp,
-} from './wpMegaMenuGenerator';
-import { resolveEffectiveMegaMenu, resolveMegaMenuMobileSettings } from './megaMenu';
 import { buildKadencePaletteCssVars, deriveKadencePalette } from './kadencePalette';
 import { getFontFallbackStack } from './typographyPairings';
 
@@ -325,6 +316,7 @@ ${headerPositionCss}
 }
 
 .site-header__inner {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -539,6 +531,16 @@ ${headerPositionCss}
   min-width: 0;
 }
 
+.site-header__widget {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .site-header__zone--left {
   justify-content: flex-start;
   flex-shrink: 0;
@@ -650,7 +652,9 @@ ${headerPositionCss}
   border-color: var(--wp-primary);
 }
 
-.primary-navigation ul {
+.primary-navigation > ul,
+.primary-navigation > .pf-mobile-overlay-body > ul,
+.site-header .widget_nav_menu ul.menu {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -662,16 +666,225 @@ ${headerPositionCss}
   padding: 0;
 }
 
-.primary-navigation a {
+.site-header__zone--right .primary-navigation > ul,
+.site-header__zone--right .primary-navigation > .pf-mobile-overlay-body > ul,
+.site-header__zone--right .widget_nav_menu ul.menu {
+  justify-content: flex-end;
+}
+
+.site-header__zone--left .primary-navigation > ul,
+.site-header__zone--left .primary-navigation > .pf-mobile-overlay-body > ul,
+.site-header__zone--left .widget_nav_menu ul.menu {
+  justify-content: flex-start;
+}
+
+.primary-navigation a,
+.site-header .widget_nav_menu a {
   color: var(--wp-muted);
   text-decoration: none;
   font-size: 0.9375rem;
   font-weight: 500;
-  transition: color 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease;
 }
 
 .primary-navigation a:hover,
-.primary-navigation .current-menu-item > a {
+.primary-navigation a:focus-visible,
+.primary-navigation .current-menu-item > a,
+.primary-navigation .current-menu-ancestor > a,
+.primary-navigation .current_page_item > a,
+.site-header .widget_nav_menu a:hover,
+.site-header .widget_nav_menu a:focus-visible,
+.site-header .widget_nav_menu .current-menu-item > a,
+.site-header .widget_nav_menu .current-menu-ancestor > a,
+.site-header .widget_nav_menu .current_page_item > a {
+  color: var(--wp-ink);
+}
+
+/* Ensure header zones allow native dropdown menus to overflow cleanly */
+.site-header,
+.site-header__inner,
+.site-header__zone,
+.site-header__widget {
+  overflow: visible;
+}
+
+/* === Native WordPress Multi-Level Navigation Dropdowns & Widget Menus === */
+.primary-navigation--native li.menu-item,
+.site-header .widget_nav_menu li.menu-item {
+  position: relative;
+}
+
+.primary-navigation--native li.menu-item-has-children > a,
+.site-header .widget_nav_menu li.menu-item-has-children > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.primary-navigation--native li.menu-item-has-children > a::after,
+.site-header .widget_nav_menu li.menu-item-has-children > a::after {
+  content: '';
+  display: inline-block;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  opacity: 0.7;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.primary-navigation--native li.menu-item-has-children:hover > a::after,
+.primary-navigation--native li.menu-item-has-children:focus-within > a::after,
+.site-header .widget_nav_menu li.menu-item-has-children:hover > a::after,
+.site-header .widget_nav_menu li.menu-item-has-children:focus-within > a::after {
+  transform: translateY(1px) rotate(225deg);
+  opacity: 1;
+}
+
+.primary-navigation--native li.menu-item-has-children > .sub-menu,
+.site-header .widget_nav_menu li.menu-item-has-children > .sub-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  min-width: 220px;
+  list-style: none;
+  margin: 0;
+  padding: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15rem;
+  background-color: var(--wp-surface);
+  border: 1px solid var(--wp-border);
+  border-radius: calc(var(--wp-radius) * 0.8);
+  box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.18);
+  z-index: 60;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
+}
+
+.primary-navigation--native li.menu-item-has-children > .sub-menu::before,
+.site-header .widget_nav_menu li.menu-item-has-children > .sub-menu::before {
+  content: '';
+  position: absolute;
+  top: -18px;
+  left: -10px;
+  right: -10px;
+  height: 22px;
+  background: transparent;
+}
+
+.site-header__zone--right .primary-navigation--native li.menu-item-has-children > .sub-menu,
+.site-header__zone--right .widget_nav_menu li.menu-item-has-children > .sub-menu {
+  left: auto;
+  right: 0;
+}
+
+.primary-navigation--native li.menu-item-has-children:hover > .sub-menu,
+.primary-navigation--native li.menu-item-has-children:focus-within > .sub-menu,
+.site-header .widget_nav_menu li.menu-item-has-children:hover > .sub-menu,
+.site-header .widget_nav_menu li.menu-item-has-children:focus-within > .sub-menu {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.primary-navigation--native .sub-menu a,
+.site-header .widget_nav_menu .sub-menu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border-radius: calc(var(--wp-radius) * 0.55);
+  color: var(--wp-ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.primary-navigation--native .sub-menu a:hover,
+.primary-navigation--native .sub-menu a:focus-visible,
+.site-header .widget_nav_menu .sub-menu a:hover,
+.site-header .widget_nav_menu .sub-menu a:focus-visible {
+  background-color: color-mix(in srgb, var(--wp-primary) 9%, transparent);
+  color: var(--wp-primary);
+}
+
+/* Level 3+ Native Submenu Flyouts */
+.primary-navigation--native .sub-menu li.menu-item-has-children > .sub-menu,
+.site-header .widget_nav_menu .sub-menu li.menu-item-has-children > .sub-menu {
+  top: -0.45rem;
+  left: calc(100% + 0.35rem);
+  right: auto;
+}
+
+.primary-navigation--native .sub-menu li.menu-item-has-children > a::after,
+.site-header .widget_nav_menu .sub-menu li.menu-item-has-children > a::after {
+  transform: rotate(-45deg);
+}
+
+.site-header__zone--right .primary-navigation--native .sub-menu li.menu-item-has-children > .sub-menu,
+.site-header__zone--right .widget_nav_menu .sub-menu li.menu-item-has-children > .sub-menu {
+  left: auto;
+  right: calc(100% + 0.35rem);
+}
+
+.site-header__zone--right .primary-navigation--native .sub-menu li.menu-item-has-children > a::after,
+.site-header__zone--right .widget_nav_menu .sub-menu li.menu-item-has-children > a::after {
+  transform: rotate(135deg);
+}
+
+.primary-navigation--native .sub-menu li.menu-item-has-children > .sub-menu::before,
+.site-header .widget_nav_menu .sub-menu li.menu-item-has-children > .sub-menu::before {
+  top: 0;
+  bottom: 0;
+  left: -14px;
+  right: -14px;
+  height: auto;
+}
+
+/* Mobile overlay header/footer hidden on desktop */
+.pf-mobile-overlay-header,
+.pf-mobile-overlay-footer {
+  display: none;
+}
+
+/* Vertical Navigation Menu Widgets inside Footer & Sidebars */
+.site-footer .widget_nav_menu ul.menu,
+.pf-sidebar .widget_nav_menu ul.menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.site-footer .widget_nav_menu .sub-menu,
+.pf-sidebar .widget_nav_menu .sub-menu {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0 0 0 0.85rem;
+  border-left: 1px solid var(--wp-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.site-footer .widget_nav_menu a,
+.pf-sidebar .widget_nav_menu a {
+  color: var(--wp-muted);
+  text-decoration: none;
+  font-size: 0.875rem;
+}
+
+.site-footer .widget_nav_menu a:hover,
+.pf-sidebar .widget_nav_menu a:hover {
   color: var(--wp-ink);
 }
 
@@ -906,14 +1119,54 @@ ${headerPositionCss}
   min-width: 0;
 }
 
-.site-footer__bottom {
+.site-header__announcement {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--wp-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+a.site-header__announcement:hover {
+  color: var(--wp-primary);
+  text-decoration: underline;
+}
+
+.site-top-header-wrap .pf-announcement-bar {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.site-footer__copyright {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1.25rem;
-  padding-top: 1.5rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
   border-top: 1px solid var(--wp-border);
+  font-size: 0.875rem;
+  color: var(--wp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-footer__col > .site-footer__widget:first-child .site-footer__copyright {
+  padding-top: 0;
+  margin-top: 0;
+  border-top: 0;
+}
+
+.site-footer__copyright p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.site-footer__copyright-date {
+  font-size: 0.8125rem;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 1024px) {
@@ -1090,6 +1343,104 @@ ${headerPositionCss}
   max-width: 100%;
 }
 
+.pf-front-hero-fullwidth--slider-stage {
+  background: #0f172a;
+}
+
+.pf-hero-slider-stage {
+  position: relative;
+  width: 100%;
+  min-height: clamp(460px, 68vh, 660px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--wp-primary) 82%, #0f172a) 0%, #0f172a 100%);
+}
+
+.pf-hero-slider-stage__media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.pf-hero-slider-stage__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pf-hero-slider-stage__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(15, 23, 42, 0.88) 0%,
+    rgba(15, 23, 42, 0.56) 46%,
+    rgba(15, 23, 42, 0.24) 100%
+  );
+}
+
+.pf-hero-slider-stage__inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  padding: clamp(3.5rem, 8vw, 6rem) 0 clamp(2.25rem, 5vw, 3.5rem);
+  color: #ffffff;
+}
+
+.pf-hero-slider-stage__eyebrow {
+  color: rgba(255, 255, 255, 0.9);
+  letter-spacing: 0.01em;
+}
+
+.pf-hero-slider-stage__title {
+  color: #ffffff;
+  max-width: 18ch;
+  font-size: clamp(2.25rem, 4.2vw, 3.75rem);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.pf-hero-slider-stage__lead {
+  color: rgba(241, 245, 249, 0.92);
+  max-width: 58ch;
+}
+
+.pf-hero-slider-stage__btn-secondary {
+  background: rgba(15, 23, 42, 0.45);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.pf-hero-slider-stage__btn-secondary:hover {
+  background: rgba(15, 23, 42, 0.75);
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.pf-hero-slider-stage__admin-bar {
+  position: relative;
+  z-index: 1;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.62);
+  color: rgba(241, 245, 249, 0.92);
+  font-size: 0.8125rem;
+  padding: 0.75rem 0;
+}
+
+.pf-hero-slider-stage__admin-bar code {
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (max-width: 960px) {
+  .pf-hero-slider-stage {
+    min-height: 420px;
+  }
+}
+
 .pf-front-hero-hint {
   margin-top: 1.5rem;
   padding: 0.85rem 1.1rem;
@@ -1116,6 +1467,226 @@ ${headerPositionCss}
   }
 }
 
+@media (max-width: 960px) {
+  .site-header__inner,
+  .site-header__inner--split,
+  .site-header__inner--zones3 {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    height: auto;
+    min-height: var(--wp-header-height-mobile, 64px);
+    padding-block: 0.3rem;
+  }
+
+  .site-header__search-inline,
+  .site-header__social,
+  .site-header__contact {
+    display: none;
+  }
+
+  .menu-toggle,
+  .pf-mobile-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--wp-border);
+    border-radius: var(--wp-radius-sm);
+    background: var(--wp-surface);
+    color: var(--wp-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  body.pf-mobile-menu-open .site-header {
+    transform: none !important;
+    will-change: auto !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    z-index: 9999 !important;
+  }
+
+  .primary-navigation--native {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    width: 100%;
+    height: 100dvh;
+    background: color-mix(in srgb, var(--wp-surface) 98%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--wp-ink);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-10px);
+    transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1), visibility 180ms ease;
+  }
+
+  .primary-navigation--native.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .pf-mobile-overlay-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 60px;
+    padding: 0.85rem 1.5rem;
+    border-bottom: 1px solid var(--wp-border);
+    background: var(--wp-surface);
+    flex-shrink: 0;
+  }
+
+  .pf-mobile-overlay-brand {
+    font-family: var(--wp-font-display);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--wp-ink);
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pf-mobile-menu-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--wp-border);
+    border-radius: var(--wp-radius-sm);
+    background: var(--wp-bg);
+    color: var(--wp-ink);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .pf-mobile-overlay-body {
+    flex: 1 1 auto;
+    width: 100%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 0.5rem 1.5rem 2rem;
+  }
+
+  .primary-navigation--native > .pf-mobile-overlay-body > ul,
+  .primary-navigation--native > ul {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+  }
+
+  .primary-navigation--native > .pf-mobile-overlay-body > ul > li,
+  .primary-navigation--native > ul > li {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    border-bottom: 1px solid var(--wp-border);
+  }
+
+  .primary-navigation--native > .pf-mobile-overlay-body > ul > li:last-child {
+    border-bottom: 0;
+  }
+
+  .primary-navigation--native > .pf-mobile-overlay-body > ul > li > a {
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    padding: 0.55rem 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    color: var(--wp-ink);
+  }
+
+  .primary-navigation--native .sub-menu,
+  .primary-navigation--native li.menu-item-has-children > .sub-menu,
+  .primary-navigation--native .sub-menu li.menu-item-has-children > .sub-menu,
+  .site-header .widget_nav_menu .sub-menu,
+  .site-header .widget_nav_menu li.menu-item-has-children > .sub-menu {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    min-width: 0 !important;
+    width: 100%;
+    list-style: none;
+    margin: 0 0 0.75rem;
+    padding: 0.25rem 0 0.25rem 1rem;
+    border: 0;
+    border-left: 2px solid var(--wp-border);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transform: none !important;
+  }
+
+  .primary-navigation--native li.menu-item-has-children > .sub-menu::before,
+  .site-header .widget_nav_menu .sub-menu::before {
+    display: none;
+  }
+
+  .primary-navigation--native .sub-menu a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.35rem 0;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--wp-ink);
+  }
+
+  .pf-mobile-overlay-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding: 0.9rem 1.5rem;
+    border-top: 1px solid var(--wp-border);
+    background: var(--wp-surface);
+    flex-shrink: 0;
+  }
+
+  .pf-mobile-overlay-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.45rem 0.95rem;
+    border: 1px solid var(--wp-border);
+    border-radius: var(--wp-radius-sm);
+    background: var(--wp-bg);
+    color: var(--wp-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1125,7 +1696,6 @@ ${headerPositionCss}
     scroll-behavior: auto !important;
   }
 }
-${generateWpMegaMenuCss()}
 ${customCss ? `\n/* Custom Theme CSS */\n${customCss}\n` : ''}`;
 }
 
@@ -1286,7 +1856,10 @@ function buildThemeJson(bp: WordPressThemeBlueprint): string {
   return `${JSON.stringify(themeJson, null, 2)}\n`;
 }
 
-function buildFunctionsPhp(bp: WordPressThemeBlueprint): string {
+function buildFunctionsPhp(
+  bp: WordPressThemeBlueprint,
+  logoAsset?: BundledLogoAsset | null,
+): string {
   const slug = sanitizeSlug(bp.slug || bp.themeName);
   const fn = sanitizePhpPrefix(slug);
   const version = sanitizeVersion(bp.version, '1.0.0');
@@ -1297,7 +1870,6 @@ function buildFunctionsPhp(bp: WordPressThemeBlueprint): string {
   const cf = resolveCustomFieldsConfig(bp.ecosystem);
   const hasPluginInstaller = getActiveInstallerPlugins(bp).length > 0;
   const hasThemeUpdater = isThemeUpdaterConfigured(bp);
-  const mega = resolveEffectiveMegaMenu(bp);
 
   const headerCfg = resolveHeaderHeightConfig(bp.chrome);
 
@@ -1329,7 +1901,6 @@ add_action( 'wp_enqueue_scripts', '${fn}_customizer_css', 20 );`;
   const moduleRequires: string[] = [
     `require_once get_template_directory() . '/inc/components/fonts.php';`,
     `require_once get_template_directory() . '/inc/components/header-footer-builder.php';`,
-    `require_once get_template_directory() . '/inc/mega-menu.php';`,
     `require_once get_template_directory() . '/inc/components/starter-setup.php';`,
   ];
   if (k.modularComponents) {
@@ -1529,6 +2100,313 @@ function ${fn}_widgets_init() {
 	}
 }
 add_action( 'widgets_init', '${fn}_widgets_init' );
+
+/**
+ * Enable shortcodes inside both standard WordPress Block widgets and Classic Text widgets
+ * so dynamic copyright, live date, and header/footer utility shortcodes render everywhere.
+ */
+add_filter( 'widget_text', 'do_shortcode' );
+add_filter( 'widget_block_content', 'do_shortcode' );
+
+/**
+ * Helper: format dynamic year or start-year to current-year range using site timezone.
+ *
+ * @param string $start_year Optional 4-digit founding year.
+ * @return string
+ */
+function ${fn}_format_dynamic_year_range( $start_year = '' ) {
+	$current_year = function_exists( 'wp_date' ) ? wp_date( 'Y' ) : gmdate( 'Y' );
+	$clean_start  = preg_replace( '/[^0-9]/', '', (string) $start_year );
+	if ( 4 === strlen( $clean_start ) ) {
+		$start_num = absint( $clean_start );
+		$curr_num  = absint( $current_year );
+		if ( $start_num >= 1900 && $start_num < $curr_num ) {
+			return $start_num . '–' . $curr_num;
+		}
+	}
+	return (string) $current_year;
+}
+
+/**
+ * Shortcode [pf_year] / [current_year]: Dynamic timezone-aware current year or year range.
+ */
+function ${fn}_shortcode_current_year( $atts = array() ) {
+	$atts = shortcode_atts(
+		array(
+			'start_year' => '',
+		),
+		is_array( $atts ) ? $atts : array(),
+		'pf_year'
+	);
+	return esc_html( ${fn}_format_dynamic_year_range( $atts['start_year'] ) );
+}
+add_shortcode( 'pf_year', '${fn}_shortcode_current_year' );
+add_shortcode( 'current_year', '${fn}_shortcode_current_year' );
+
+/**
+ * Shortcode [pf_date] / [current_date]: Dynamic timezone-aware formatted date.
+ */
+function ${fn}_shortcode_current_date( $atts = array() ) {
+	$atts = shortcode_atts(
+		array(
+			'format' => 'F j, Y',
+		),
+		is_array( $atts ) ? $atts : array(),
+		'pf_date'
+	);
+	$allowed_formats = array( 'F j, Y', 'M j, Y', 'j F Y', 'Y-m-d', 'Y', 'm/d/Y', 'd/m/Y' );
+	$format          = in_array( (string) $atts['format'], $allowed_formats, true )
+		? (string) $atts['format']
+		: 'F j, Y';
+	$date_str        = function_exists( 'wp_date' ) ? wp_date( $format ) : gmdate( $format );
+	return esc_html( (string) $date_str );
+}
+add_shortcode( 'pf_date', '${fn}_shortcode_current_date' );
+add_shortcode( 'current_date', '${fn}_shortcode_current_date' );
+
+/**
+ * Shortcode [pf_site_name] / [site_name]: Escaped WordPress site title.
+ */
+function ${fn}_shortcode_site_name() {
+	return esc_html( (string) get_bloginfo( 'name' ) );
+}
+add_shortcode( 'pf_site_name', '${fn}_shortcode_site_name' );
+add_shortcode( 'site_name', '${fn}_shortcode_site_name' );
+
+/**
+ * Shortcode [pf_copyright] / [copyright]: Dynamic copyright notice with optional start year & live date.
+ */
+function ${fn}_shortcode_copyright( $atts = array() ) {
+	$atts = shortcode_atts(
+		array(
+			'start_year'  => '',
+			'text'        => __( 'All rights reserved.', '${slug}' ),
+			'show_date'   => 'false',
+			'date_format' => 'F j, Y',
+		),
+		is_array( $atts ) ? $atts : array(),
+		'pf_copyright'
+	);
+
+	$year_range = ${fn}_format_dynamic_year_range( $atts['start_year'] );
+	$site_name  = (string) get_bloginfo( 'name' );
+	$suffix     = trim( wp_strip_all_tags( (string) $atts['text'] ) );
+	$line       = sprintf( '&copy; %s %s.', esc_html( $year_range ), esc_html( $site_name ) );
+	if ( '' !== $suffix ) {
+		$line .= ' ' . esc_html( $suffix );
+	}
+
+	if ( 'true' === strtolower( trim( (string) $atts['show_date'] ) ) ) {
+		$date_str = ${fn}_shortcode_current_date( array( 'format' => $atts['date_format'] ) );
+		$line    .= ' &middot; <span class="site-footer__copyright-date">' . $date_str . '</span>';
+	}
+
+	return '<span class="site-footer__copyright-inline">' . $line . '</span>';
+}
+add_shortcode( 'pf_copyright', '${fn}_shortcode_copyright' );
+add_shortcode( 'copyright', '${fn}_shortcode_copyright' );
+
+/**
+ * Shortcode [pf_site_brand]: Renders site logo / monogram placeholder / text-only brand widget.
+ */
+function ${fn}_shortcode_site_brand() {
+	$logo_mode    = get_theme_mod( '${fn}_logo_display_mode', '${resolveBrandLogoConfig(bp.chrome).logoDisplayMode}' );
+	$show_tagline = (bool) get_theme_mod( '${fn}_show_site_tagline', ${resolveBrandLogoConfig(bp.chrome).showSiteTagline ? 'true' : 'false'} );
+	$site_tagline = trim( (string) get_bloginfo( 'description' ) );
+
+	ob_start();
+	?>
+	<div class="site-branding" data-pf-header-logo="true">
+		<?php if ( 'text-only' === $logo_mode ) : ?>
+			<a class="site-branding__link site-branding__link--text-only" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home">
+				<span class="site-branding__text-stack">
+					<span class="site-branding__title"><?php bloginfo( 'name' ); ?></span>
+					<?php if ( $show_tagline && '' !== $site_tagline ) : ?>
+						<span class="site-branding__tagline"><?php echo esc_html( $site_tagline ); ?></span>
+					<?php endif; ?>
+				</span>
+			</a>
+		<?php elseif ( has_custom_logo() ) : ?>
+			<?php the_custom_logo(); ?>
+			<?php if ( $show_tagline && '' !== $site_tagline ) : ?>
+				<span class="site-branding__tagline"><?php echo esc_html( $site_tagline ); ?></span>
+			<?php endif; ?>
+		<?php else : ?>
+${
+  logoAsset
+    ? `\t\t\t<a class="site-branding__link" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home">
+\t\t\t\t<img class="site-branding__logo" src="<?php echo esc_url( get_template_directory_uri() . '/${escapePhpSingleQuoted(logoAsset.relativePath)}' ); ?>" alt="<?php echo esc_attr( get_bloginfo( 'name' ) ); ?>" style="max-height:${logoAsset.maxHeightPx}px;width:auto;" />
+\t\t\t\t<?php if ( $show_tagline && '' !== $site_tagline ) : ?>
+\t\t\t\t\t<span class="site-branding__tagline"><?php echo esc_html( $site_tagline ); ?></span>
+\t\t\t\t<?php endif; ?>
+\t\t\t</a>`
+    : `\t\t\t<a class="site-branding__link site-branding__link--monogram" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home">
+\t\t\t\t<span class="site-branding__monogram" aria-hidden="true"><?php echo esc_html( function_exists( '${fn}_get_brand_monogram' ) ? ${fn}_get_brand_monogram() : strtoupper( substr( (string) get_bloginfo( 'name' ), 0, 2 ) ) ); ?></span>
+\t\t\t\t<span class="site-branding__text-stack">
+\t\t\t\t\t<span class="site-branding__title"><?php bloginfo( 'name' ); ?></span>
+\t\t\t\t\t<?php if ( $show_tagline && '' !== $site_tagline ) : ?>
+\t\t\t\t\t\t<span class="site-branding__tagline"><?php echo esc_html( $site_tagline ); ?></span>
+\t\t\t\t\t<?php endif; ?>
+\t\t\t\t</span>
+\t\t\t</a>`
+}
+		<?php endif; ?>
+	</div>
+	<?php
+	return (string) ob_get_clean();
+}
+add_shortcode( 'pf_site_brand', '${fn}_shortcode_site_brand' );
+
+/**
+ * Shortcode [pf_primary_nav]: Renders native WordPress wp_nav_menu() with mobile overlay drawer.
+ * Returns a compact non-preview placeholder inside Appearance -> Widgets so the Widgets editor stays clean.
+ */
+function ${fn}_shortcode_primary_nav( $atts = array() ) {
+	$is_widgets_editor = ( is_admin() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) && ! is_customize_preview();
+	if ( $is_widgets_editor ) {
+		return '<p class="pf-widget-editor-placeholder" data-pf-nav-placeholder="true">' . esc_html__( 'Primary Navigation Menu (renders on the live site)', '${slug}' ) . '</p>';
+	}
+
+	$atts = shortcode_atts(
+		array(
+			'style' => 'inline',
+		),
+		is_array( $atts ) ? $atts : array(),
+		'pf_primary_nav'
+	);
+	$nav_class = 'underline' === $atts['style']
+		? 'primary-navigation primary-navigation--native primary-navigation--underline'
+		: 'primary-navigation primary-navigation--native';
+
+	ob_start();
+	?>
+	<button
+		type="button"
+		class="menu-toggle pf-mobile-menu-toggle"
+		aria-controls="primary-navigation"
+		aria-expanded="false"
+		aria-label="<?php esc_attr_e( 'Open navigation menu', '${slug}' ); ?>"
+	>
+		<svg class="pf-mobile-menu-toggle__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+		<span class="pf-mobile-menu-toggle__label"><?php esc_html_e( 'Menu', '${slug}' ); ?></span>
+	</button>
+	<nav id="primary-navigation" class="<?php echo esc_attr( $nav_class ); ?>" data-mobile-breakpoint="960" aria-label="<?php esc_attr_e( 'Primary Navigation', '${slug}' ); ?>">
+		<div class="pf-mobile-overlay-header">
+			<a class="pf-mobile-overlay-brand" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home"><?php bloginfo( 'name' ); ?></a>
+			<button
+				type="button"
+				class="pf-mobile-menu-close"
+				aria-controls="primary-navigation"
+				aria-label="<?php esc_attr_e( 'Close navigation menu', '${slug}' ); ?>"
+			>
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+			</button>
+		</div>
+		<div class="pf-mobile-overlay-body">
+			<?php
+			if ( has_nav_menu( 'primary' ) ) {
+				wp_nav_menu(
+					array(
+						'theme_location' => 'primary',
+						'container'      => false,
+						'depth'          => 3,
+					)
+				);
+			} else {
+				?>
+				<ul>
+${bp.navItems
+  .slice(0, 5)
+  .map((label) => {
+    const lower = label.toLowerCase().trim();
+    const urlExpr =
+      lower === 'home'
+        ? `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'home' ) : home_url( '/' )`
+        : lower.includes('blog') || lower.includes('journal') || lower.includes('news') || lower.includes('article')
+          ? `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'blog' ) : home_url( '/blog/' )`
+          : lower.includes('contact')
+            ? `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'contact' ) : home_url( '/contact-us/' )`
+            : lower.includes('shop') || lower.includes('store')
+              ? `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'shop' ) : home_url( '/shop/' )`
+              : lower.includes('course') || lower.includes('academy')
+                ? `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'courses' ) : home_url( '/courses/' )`
+                : `home_url( '/#${sanitizeSlug(label, 'section')}' )`;
+    return `\t\t\t\t\t<li><a href="<?php echo esc_url( ${urlExpr} ); ?>">${escapeHtml(label)}</a></li>`;
+  })
+  .join('\n')}
+				</ul>
+				<?php
+			}
+			?>
+		</div>
+	</nav>
+	<?php
+	return (string) ob_get_clean();
+}
+add_shortcode( 'pf_primary_nav', '${fn}_shortcode_primary_nav' );
+
+/**
+ * Keep Appearance -> Widgets clean by suppressing bulky navigation menu previews inside the Widgets editor.
+ */
+function ${fn}_widgets_editor_no_menu_preview_css() {
+	$css = '.pf-widget-editor-placeholder{margin:0;padding:8px 12px;border:1px dashed #cbd5e1;border-radius:6px;background:#f8fafc;color:#475569;font-size:12px;line-height:1.4;}'
+		. '.widgets-php .primary-navigation--native .sub-menu,.widgets-php .widget_nav_menu .sub-menu,.edit-widgets-block-editor .primary-navigation--native .sub-menu,.edit-widgets-block-editor .widget_nav_menu .sub-menu{display:none !important;}';
+	if ( doing_action( 'enqueue_block_editor_assets' ) ) {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && 'widgets' === $screen->id ) {
+			wp_add_inline_style( 'wp-edit-widgets', $css );
+		}
+		return;
+	}
+	echo '<style id="${slug}-widgets-editor-nav">' . $css . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+}
+add_action( 'admin_head-widgets.php', '${fn}_widgets_editor_no_menu_preview_css' );
+add_action( 'enqueue_block_editor_assets', '${fn}_widgets_editor_no_menu_preview_css' );
+
+/**
+ * Shortcode [pf_dark_toggle]: Accessible Light / Dark theme mode switcher widget.
+ */
+function ${fn}_shortcode_dark_toggle() {
+	return '<button type="button" class="site-header__icon-btn pf-theme-toggle" data-pf-header-utility="true" aria-pressed="${bp.darkMode.strategy === 'default-dark' ? 'true' : 'false'}" aria-label="' . esc_attr__( 'Toggle color mode', '${slug}' ) . '">' . esc_html__( 'Theme', '${slug}' ) . '</button>';
+}
+add_shortcode( 'pf_dark_toggle', '${fn}_shortcode_dark_toggle' );
+
+/**
+ * Shortcode [pf_woo_cart]: WooCommerce cart link widget (renders only when WooCommerce is active).
+ */
+function ${fn}_shortcode_woo_cart( $atts = array() ) {
+	if ( ! function_exists( 'wc_get_cart_url' ) ) {
+		return '';
+	}
+	$atts = shortcode_atts(
+		array(
+			'label' => __( 'Cart', '${slug}' ),
+		),
+		is_array( $atts ) ? $atts : array(),
+		'pf_woo_cart'
+	);
+	return '<a class="site-header__icon-btn" data-pf-header-utility="true" href="' . esc_url( wc_get_cart_url() ) . '" aria-label="' . esc_attr__( 'Shopping cart', '${slug}' ) . '">' . esc_html( (string) $atts['label'] ) . '</a>';
+}
+add_shortcode( 'pf_woo_cart', '${fn}_shortcode_woo_cart' );
+
+/**
+ * Shortcode [pf_header_search]: Search button or inline search form header widget.
+ */
+function ${fn}_shortcode_header_search( $atts = array() ) {
+	$atts = shortcode_atts(
+		array(
+			'style' => 'outline',
+			'label' => __( 'Search', '${slug}' ),
+		),
+		is_array( $atts ) ? $atts : array(),
+		'pf_header_search'
+	);
+	if ( 'inline' === $atts['style'] ) {
+		return '<div class="site-header__search-inline" data-pf-header-utility="true">' . get_search_form( false ) . '</div>';
+	}
+	return '<a class="site-header__icon-btn" data-pf-header-utility="true" href="' . esc_url( home_url( '/?s=' ) ) . '" aria-label="' . esc_attr__( 'Search site', '${slug}' ) . '">' . esc_html( (string) $atts['label'] ) . '</a>';
+}
+add_shortcode( 'pf_header_search', '${fn}_shortcode_header_search' );
 
 /**
  * Sanitize sidebar layout Customizer setting.
@@ -2037,129 +2915,8 @@ function ${fn}_customize_register( $wp_customize ) {
 			'type'    => 'text',
 		)
 	);
-
-	// 6. Mega Menu
-	$wp_customize->add_section(
-		'${fn}_mega_menu_section',
-		array(
-			'title'       => esc_html__( 'Mega Menu', '${slug}' ),
-			'description' => esc_html__( 'Configure columns, icons, badges, featured images, promo cards, and embedded widgets directly inside Appearance -> Menus.', '${slug}' ),
-			'panel'       => '${fn}_theme_options',
-			'priority'    => 60,
-		)
-	);
-
-	$wp_customize->add_setting(
-		'${fn}_mega_menu_enabled',
-		array(
-			'default'           => ${mega.enabled ? 'true' : 'false'},
-			'sanitize_callback' => 'rest_sanitize_boolean',
-		)
-	);
-
-	$wp_customize->add_control(
-		'${fn}_mega_menu_enabled',
-		array(
-			'label'   => esc_html__( 'Enable Multi-Column Mega Menu', '${slug}' ),
-			'section' => '${fn}_mega_menu_section',
-			'type'    => 'checkbox',
-		)
-	);
-
-	$wp_customize->add_setting(
-		'${fn}_mega_menu_trigger',
-		array(
-			'default'           => '${mega.triggerMode}',
-			'sanitize_callback' => '${fn}_sanitize_mega_menu_trigger',
-		)
-	);
-
-	$wp_customize->add_control(
-		'${fn}_mega_menu_trigger',
-		array(
-			'label'   => esc_html__( 'Desktop Reveal Trigger', '${slug}' ),
-			'section' => '${fn}_mega_menu_section',
-			'type'    => 'select',
-			'choices' => array(
-				'hover-click' => esc_html__( 'Hover + Click', '${slug}' ),
-				'click'       => esc_html__( 'Click Only (Keyboard & Touch First)', '${slug}' ),
-			),
-		)
-	);
-
-	$wp_customize->add_setting(
-		'${fn}_mega_mobile_breakpoint',
-		array(
-			'default'           => ${resolveMegaMenuMobileSettings(mega).mobileBreakpointPx},
-			'sanitize_callback' => '${fn}_sanitize_mega_mobile_breakpoint',
-		)
-	);
-
-	$wp_customize->add_control(
-		'${fn}_mega_mobile_breakpoint',
-		array(
-			'label'       => esc_html__( 'Mobile Menu Overlay Breakpoint (px)', '${slug}' ),
-			'description' => esc_html__( 'Below this width, the Mega Menu automatically transforms into a full-screen mobile overlay with accordions (600-1280px).', '${slug}' ),
-			'section'     => '${fn}_mega_menu_section',
-			'type'        => 'number',
-			'input_attrs' => array(
-				'min'  => 600,
-				'max'  => 1280,
-				'step' => 16,
-			),
-		)
-	);
-
-	$wp_customize->add_setting(
-		'${fn}_mega_mobile_widgets',
-		array(
-			'default'           => ${resolveMegaMenuMobileSettings(mega).showWidgetsOnMobile ? 'true' : 'false'},
-			'sanitize_callback' => 'rest_sanitize_boolean',
-		)
-	);
-
-	$wp_customize->add_control(
-		'${fn}_mega_mobile_widgets',
-		array(
-			'label'   => esc_html__( 'Show Mega Menu Widgets in Mobile Accordions', '${slug}' ),
-			'section' => '${fn}_mega_menu_section',
-			'type'    => 'checkbox',
-		)
-	);
-
-	$wp_customize->add_setting(
-		'${fn}_mega_mobile_promos',
-		array(
-			'default'           => ${resolveMegaMenuMobileSettings(mega).showPromoCardsOnMobile ? 'true' : 'false'},
-			'sanitize_callback' => 'rest_sanitize_boolean',
-		)
-	);
-
-	$wp_customize->add_control(
-		'${fn}_mega_mobile_promos',
-		array(
-			'label'   => esc_html__( 'Show Mega Menu Promo Cards in Mobile Accordions', '${slug}' ),
-			'section' => '${fn}_mega_menu_section',
-			'type'    => 'checkbox',
-		)
-	);
 }
 add_action( 'customize_register', '${fn}_customize_register' );
-
-/**
- * Sanitize Mega Menu trigger mode Customizer value.
- */
-function ${fn}_sanitize_mega_menu_trigger( $value ) {
-	return in_array( $value, array( 'hover-click', 'click' ), true ) ? $value : '${mega.triggerMode}';
-}
-
-/**
- * Sanitize Mega Menu mobile overlay breakpoint Customizer value (600-1280px).
- */
-function ${fn}_sanitize_mega_mobile_breakpoint( $value ) {
-	$bp = absint( $value );
-	return max( 600, min( 1280, $bp ? $bp : ${resolveMegaMenuMobileSettings(mega).mobileBreakpointPx} ) );
-}
 
 /**
  * Sanitize header scroll behavior Customizer value.
@@ -2377,6 +3134,31 @@ function buildPluginsCompatCss(bp: WordPressThemeBlueprint): string {
 .${ssP}-dots .is-active,
 .slidestudio-pro .slider-dot.active {
   background-color: var(--wp-accent);
+}
+
+/* Edge-to-Edge Full-Width Homepage Hero Slider Stage */
+.${ssP}-container--fullwidth,
+.pf-front-hero-fullwidth--slider-stage .${ssP}-container,
+.pf-front-hero-fullwidth--slider-stage .slidestudio-pro,
+.pf-front-hero-widget-wrap .${ssP}-container,
+.pf-front-hero-widget-wrap .slidestudio-pro {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.${ssP}-container--fullwidth .${ssP}-slide,
+.pf-front-hero-fullwidth--slider-stage .slidestudio-pro .slide-item {
+  min-height: clamp(460px, 68vh, 660px);
+}
+
+@media (max-width: 960px) {
+  .${ssP}-container--fullwidth .${ssP}-slide,
+  .pf-front-hero-fullwidth--slider-stage .slidestudio-pro .slide-item {
+    min-height: 420px;
+  }
 }`);
   }
 
@@ -2601,7 +3383,6 @@ function buildPluginsCompatCss(bp: WordPressThemeBlueprint): string {
 
 function buildHeaderPhp(
   bp: WordPressThemeBlueprint,
-  logoAsset?: BundledLogoAsset | null,
 ): string {
   const slug = sanitizeSlug(bp.slug || bp.themeName);
   const fn = sanitizePhpPrefix(slug);
@@ -2624,203 +3405,11 @@ function buildHeaderPhp(
       : '';
 
   const headerCfg = resolveHeaderHeightConfig(bp.chrome);
-  const brandLogoCfg = resolveBrandLogoConfig(bp.chrome);
-  const megaMobile = resolveMegaMenuMobileSettings(bp.megaMenu);
-
-  const announcementMarkup = bp.chrome.showAnnouncementBar
-    ? `\t<div class="pf-announcement-bar" role="region" aria-label="<?php esc_attr_e( 'Announcement', '${slug}' ); ?>">
-\t\t<?php echo esc_html( '${escapePhpSingleQuoted(bp.chrome.announcementText)}' ); ?>
-\t</div>\n`
-    : '';
-
-  const bundledLogoBranch = logoAsset
-    ? `\t\t\t\t\t<a class="site-branding__link" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home">
-\t\t\t\t\t\t<img class="site-branding__logo" src="<?php echo esc_url( get_template_directory_uri() . '/${escapePhpSingleQuoted(logoAsset.relativePath)}' ); ?>" alt="<?php echo esc_attr( get_bloginfo( 'name' ) ); ?>" style="max-height:${logoAsset.maxHeightPx}px;width:auto;" />
-\t\t\t\t\t\t<?php if ( $pf_show_tagline && '' !== $pf_site_tagline ) : ?>
-\t\t\t\t\t\t\t<span class="site-branding__tagline"><?php echo esc_html( $pf_site_tagline ); ?></span>
-\t\t\t\t\t\t<?php endif; ?>
-\t\t\t\t\t</a>`
-    : `\t\t\t\t\t<a class="site-branding__link site-branding__link--monogram" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home">
-\t\t\t\t\t\t<span class="site-branding__monogram" aria-hidden="true"><?php echo esc_html( function_exists( '${fn}_get_brand_monogram' ) ? ${fn}_get_brand_monogram() : strtoupper( substr( get_bloginfo( 'name' ), 0, 2 ) ) ); ?></span>
-\t\t\t\t\t\t<span class="site-branding__text-stack">
-\t\t\t\t\t\t\t<span class="site-branding__title"><?php bloginfo( 'name' ); ?></span>
-\t\t\t\t\t\t\t<?php if ( $pf_show_tagline && '' !== $pf_site_tagline ) : ?>
-\t\t\t\t\t\t\t\t<span class="site-branding__tagline"><?php echo esc_html( $pf_site_tagline ); ?></span>
-\t\t\t\t\t\t\t<?php endif; ?>
-\t\t\t\t\t\t</span>
-\t\t\t\t\t</a>`;
-
   const headerWidgets = resolveEffectiveHeaderWidgets(
     bp.chrome,
     bp.navItems,
     bp.darkMode.strategy !== 'off',
   );
-
-  const renderPhpHeaderWidget = (widget: HeaderWidgetItem): string => {
-    switch (widget.type) {
-      case 'brand':
-        return `\t\t\t<div class="site-branding" data-pf-header-logo="true">
-\t\t\t\t<?php
-\t\t\t\t$pf_logo_mode    = get_theme_mod( '${fn}_logo_display_mode', '${brandLogoCfg.logoDisplayMode}' );
-\t\t\t\t$pf_show_tagline = (bool) get_theme_mod( '${fn}_show_site_tagline', ${brandLogoCfg.showSiteTagline ? 'true' : 'false'} );
-\t\t\t\t$pf_site_tagline = trim( (string) get_bloginfo( 'description' ) );
-\t\t\t\tif ( 'text-only' === $pf_logo_mode ) :
-\t\t\t\t\t?>
-\t\t\t\t\t<a class="site-branding__link site-branding__link--text-only" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home">
-\t\t\t\t\t\t<span class="site-branding__text-stack">
-\t\t\t\t\t\t\t<span class="site-branding__title"><?php bloginfo( 'name' ); ?></span>
-\t\t\t\t\t\t\t<?php if ( $pf_show_tagline && '' !== $pf_site_tagline ) : ?>
-\t\t\t\t\t\t\t\t<span class="site-branding__tagline"><?php echo esc_html( $pf_site_tagline ); ?></span>
-\t\t\t\t\t\t\t<?php endif; ?>
-\t\t\t\t\t\t</span>
-\t\t\t\t\t</a>
-\t\t\t\t<?php elseif ( has_custom_logo() ) : ?>
-\t\t\t\t\t<?php the_custom_logo(); ?>
-\t\t\t\t\t<?php if ( $pf_show_tagline && '' !== $pf_site_tagline ) : ?>
-\t\t\t\t\t\t<span class="site-branding__tagline"><?php echo esc_html( $pf_site_tagline ); ?></span>
-\t\t\t\t\t<?php endif; ?>
-\t\t\t\t<?php else : ?>
-${bundledLogoBranch}
-\t\t\t\t<?php endif; ?>
-\t\t\t</div>`;
-      case 'nav-menu': {
-        const items = widget.items && widget.items.length > 0 ? widget.items : bp.navItems;
-        const resolveNavPhpUrl = (label: string): string => {
-          const lower = label.toLowerCase().trim();
-          if (lower === 'home') return `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'home' ) : home_url( '/' )`;
-          if (lower.includes('blog') || lower.includes('journal') || lower.includes('news') || lower.includes('article')) {
-            return `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'blog' ) : home_url( '/blog/' )`;
-          }
-          if (lower.includes('contact')) {
-            return `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'contact' ) : home_url( '/contact-us/' )`;
-          }
-          if (lower.includes('shop') || lower.includes('store')) {
-            return `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'shop' ) : home_url( '/shop/' )`;
-          }
-          if (lower.includes('course') || lower.includes('academy')) {
-            return `function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'courses' ) : home_url( '/courses/' )`;
-          }
-          return `home_url( '/#${sanitizeSlug(label, 'section')}' )`;
-        };
-        const navFallback = items
-          .map(
-            (label) =>
-              `\t\t\t\t\t\t<li><a href="<?php echo esc_url( ${resolveNavPhpUrl(label)} ); ?>">${escapeHtml(label)}</a></li>`,
-          )
-          .join('\n');
-        const navClass =
-          widget.styleVariant === 'underline'
-            ? 'primary-navigation primary-navigation--underline'
-            : 'primary-navigation';
-        const wpOverlayFooterItems: string[] = [];
-        if (bp.chrome.showHeaderSearch) {
-          wpOverlayFooterItems.push(
-            `\t\t\t\t\t<a class="pf-mobile-overlay-action" href="<?php echo esc_url( home_url( '/?s=' ) ); ?>"><?php esc_html_e( 'Search', '${slug}' ); ?></a>`,
-          );
-        }
-        if (bp.ecosystem.woocommerce.enabled && bp.chrome.showHeaderCart) {
-          wpOverlayFooterItems.push(
-            `\t\t\t\t\t<?php if ( function_exists( 'wc_get_cart_url' ) ) : ?>\n\t\t\t\t\t\t<a class="pf-mobile-overlay-action" href="<?php echo esc_url( wc_get_cart_url() ); ?>"><?php esc_html_e( 'Cart', '${slug}' ); ?></a>\n\t\t\t\t\t<?php endif; ?>`,
-          );
-        }
-        if (bp.darkMode.strategy !== 'off') {
-          wpOverlayFooterItems.push(
-            `\t\t\t\t\t<button type="button" class="pf-mobile-overlay-action pf-theme-toggle" data-label-light="<?php esc_attr_e( 'Switch to Light Mode', '${slug}' ); ?>" data-label-dark="<?php esc_attr_e( 'Switch to Dark Mode', '${slug}' ); ?>" aria-pressed="${bp.darkMode.strategy === 'default-dark' ? 'true' : 'false'}" aria-label="<?php esc_attr_e( 'Toggle color mode', '${slug}' ); ?>"><?php esc_html_e( 'Theme', '${slug}' ); ?></button>`,
-          );
-        }
-        const wpOverlayFooterMarkup =
-          wpOverlayFooterItems.length > 0
-            ? `\n\t\t\t\t<div class="pf-mobile-overlay-footer">\n${wpOverlayFooterItems.join('\n')}\n\t\t\t\t</div>`
-            : '';
-
-        return `\t\t\t<button
-\t\t\t\ttype="button"
-\t\t\t\tclass="menu-toggle pf-mobile-menu-toggle"
-\t\t\t\taria-controls="primary-navigation"
-\t\t\t\taria-expanded="false"
-\t\t\t\taria-label="<?php esc_attr_e( 'Open navigation menu', '${slug}' ); ?>"
-\t\t\t>
-\t\t\t\t<svg class="pf-mobile-menu-toggle__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-\t\t\t\t<span class="pf-mobile-menu-toggle__label"><?php esc_html_e( 'Menu', '${slug}' ); ?></span>
-\t\t\t</button>
-\t\t\t<nav id="primary-navigation" class="${navClass}" data-mobile-breakpoint="<?php echo esc_attr( function_exists( '${fn}_get_mega_menu_mobile_breakpoint' ) ? ${fn}_get_mega_menu_mobile_breakpoint() : ${megaMobile.mobileBreakpointPx} ); ?>" aria-label="<?php esc_attr_e( 'Primary Navigation', '${slug}' ); ?>">
-\t\t\t\t<div class="pf-mobile-overlay-header">
-\t\t\t\t\t<a class="pf-mobile-overlay-brand" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home"><?php bloginfo( 'name' ); ?></a>
-\t\t\t\t\t<button
-\t\t\t\t\t\ttype="button"
-\t\t\t\t\t\tclass="pf-mobile-menu-close"
-\t\t\t\t\t\taria-controls="primary-navigation"
-\t\t\t\t\t\taria-label="<?php esc_attr_e( 'Close navigation menu', '${slug}' ); ?>"
-\t\t\t\t\t>
-\t\t\t\t\t\t<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-\t\t\t\t\t</button>
-\t\t\t\t</div>
-\t\t\t\t<div class="pf-mobile-overlay-body">
-\t\t\t\t\t<?php
-\t\t\t\t\tif ( has_nav_menu( 'primary' ) ) {
-\t\t\t\t\t\twp_nav_menu(
-\t\t\t\t\t\t\tarray(
-\t\t\t\t\t\t\t\t'theme_location' => 'primary',
-\t\t\t\t\t\t\t\t'container'      => false,
-\t\t\t\t\t\t\t\t'depth'          => 3,
-\t\t\t\t\t\t\t)
-\t\t\t\t\t\t);
-\t\t\t\t\t} else {
-\t\t\t\t\t\t?>
-\t\t\t\t\t\t<ul>
-${navFallback}
-\t\t\t\t\t\t</ul>
-\t\t\t\t\t\t<?php
-\t\t\t\t\t}
-\t\t\t\t\t?>
-\t\t\t\t</div>${wpOverlayFooterMarkup}
-\t\t\t</nav>`;
-      }
-      case 'cta-button': {
-        const safeUrl = escapePhpSingleQuoted(sanitizeWidgetUrl(widget.url, '#contact'));
-        const safeLabel = escapePhpSingleQuoted(widget.label || 'Get Started');
-        const cls =
-          widget.styleVariant === 'outline'
-            ? 'site-header__cta site-header__cta--outline'
-            : 'site-header__cta';
-        return `\t\t\t<a class="${cls}" data-pf-header-utility="true" href="<?php echo esc_url( '${safeUrl}' ); ?>"><?php echo esc_html( '${safeLabel}' ); ?></a>`;
-      }
-      case 'search': {
-        if (widget.styleVariant === 'inline') {
-          return `\t\t\t<div class="site-header__search-inline" data-pf-header-utility="true"><?php get_search_form(); ?></div>`;
-        }
-        const safeLabel = escapePhpSingleQuoted(widget.label || 'Search');
-        return `\t\t\t<a class="site-header__icon-btn" data-pf-header-utility="true" href="<?php echo esc_url( home_url( '/?s=' ) ); ?>" aria-label="<?php esc_attr_e( 'Search site', '${slug}' ); ?>"><?php echo esc_html( '${safeLabel}' ); ?></a>`;
-      }
-      case 'cart': {
-        const safeLabel = escapePhpSingleQuoted(widget.label || 'Cart');
-        return `\t\t\t<?php if ( function_exists( 'wc_get_cart_url' ) ) : ?>
-\t\t\t\t<a class="site-header__icon-btn" data-pf-header-utility="true" href="<?php echo esc_url( wc_get_cart_url() ); ?>" aria-label="<?php esc_attr_e( 'Shopping cart', '${slug}' ); ?>"><?php echo esc_html( '${safeLabel}' ); ?></a>
-\t\t\t<?php endif; ?>`;
-      }
-      case 'dark-toggle':
-        return `\t\t\t<button type="button" class="site-header__icon-btn pf-theme-toggle" data-pf-header-utility="true" aria-pressed="${bp.darkMode.strategy === 'default-dark' ? 'true' : 'false'}" aria-label="<?php esc_attr_e( 'Toggle color mode', '${slug}' ); ?>"><?php esc_html_e( 'Theme', '${slug}' ); ?></button>`;
-      case 'social-links': {
-        const channels =
-          widget.items && widget.items.length > 0 ? widget.items : ['Instagram', 'LinkedIn'];
-        return `\t\t\t<div class="site-header__social" data-pf-header-utility="true" aria-label="<?php esc_attr_e( 'Social Links', '${slug}' ); ?>">
-${channels.map((ch) => `\t\t\t\t<a href="#contact">${escapeHtml(ch)}</a>`).join('\n')}
-\t\t\t</div>`;
-      }
-      case 'contact-info': {
-        const safeUrl = escapePhpSingleQuoted(sanitizeWidgetUrl(widget.url, '#contact'));
-        const safeLabel = escapePhpSingleQuoted(widget.label || 'hello@studio.example');
-        return `\t\t\t<a class="site-header__contact" data-pf-header-utility="true" href="<?php echo esc_url( '${safeUrl}' ); ?>"><?php echo esc_html( '${safeLabel}' ); ?></a>`;
-      }
-      case 'custom-slot': {
-        const shortcode = (widget.shortcode || '').trim();
-        if (shortcode.startsWith('[') && shortcode.endsWith(']')) {
-          return `\t\t\t<div class="site-header__custom-slot" data-pf-header-utility="true"><?php echo do_shortcode( '${escapePhpSingleQuoted(shortcode)}' ); ?></div>`;
-        }
-        return `\t\t\t<span class="site-header__custom-slot" data-pf-header-utility="true"><?php echo esc_html( '${escapePhpSingleQuoted(widget.label || 'Header Widget Slot')}' ); ?></span>`;
-      }
-    }
-  };
 
   const zones: Record<HeaderWidgetZone, HeaderWidgetItem[]> = {
     left: headerWidgets.filter((w) => w.zone === 'left'),
@@ -2844,30 +3433,31 @@ ${channels.map((ch) => `\t\t\t\t<a href="#contact">${escapeHtml(ch)}</a>`).join(
 
   const zoneBlocks = (['left', 'center', 'right'] as HeaderWidgetZone[])
     .map((zone) => {
-      const items = zones[zone];
       const sidebarId = `header-${zone}`;
-      if (!useThreeZones && items.length === 0) {
-        return `\t\t<?php if ( is_active_sidebar( '${sidebarId}' ) ) : ?>
-\t\t\t<div class="site-header__zone site-header__zone--${zone}">
-\t\t\t\t<?php dynamic_sidebar( '${sidebarId}' ); ?>
-\t\t\t</div>
-\t\t<?php endif; ?>`;
+      if (useThreeZones) {
+        return `\t\t\t\t<div class="site-header__zone site-header__zone--${zone}">
+\t\t\t\t\t<?php if ( is_active_sidebar( '${sidebarId}' ) ) : ?>
+\t\t\t\t\t\t<?php dynamic_sidebar( '${sidebarId}' ); ?>
+\t\t\t\t\t<?php endif; ?>
+\t\t\t\t</div>`;
       }
-      const fallbackWidgetsPhp = items.map(renderPhpHeaderWidget).join('\n');
-      return `\t\t<div class="site-header__zone site-header__zone--${zone}">
-\t\t\t<?php if ( is_active_sidebar( '${sidebarId}' ) ) : ?>
-\t\t\t\t<?php dynamic_sidebar( '${sidebarId}' ); ?>
-\t\t\t<?php else : ?>
-${fallbackWidgetsPhp || '\t\t\t\t<!-- Empty header zone -->'}
-\t\t\t<?php endif; ?>
-\t\t</div>`;
+      return `\t\t\t\t<?php if ( is_active_sidebar( '${sidebarId}' ) ) : ?>
+\t\t\t\t\t<div class="site-header__zone site-header__zone--${zone}">
+\t\t\t\t\t\t<?php dynamic_sidebar( '${sidebarId}' ); ?>
+\t\t\t\t\t</div>
+\t\t\t\t<?php endif; ?>`;
     })
     .join('\n');
 
   return `<?php
 /**
- * Site header template with Widgetized Header Zones (header-left, header-center, header-right),
- * Elementor Pro Theme Builder, and universal hook bridge support.
+ * 100% Widget-Driven Site Header Template.
+ *
+ * Every header row and zone (header-top-row, header-left, header-center, header-right,
+ * header-bottom-row) renders strictly from WordPress widget areas via dynamic_sidebar()
+ * with zero hardcoded fallback HTML. Starter widgets are automatically seeded on theme
+ * activation in inc/components/starter-setup.php and are fully editable under
+ * Appearance -> Widgets.
  *
  * @package ${slug}
  */
@@ -2888,17 +3478,17 @@ ${darkModeBootScript}	<?php wp_head(); ?>
 <?php ${hookBefore} ?>
 
 <?php
-$pf_hide_header      = function_exists( '${fn}_is_element_disabled' ) && ${fn}_is_element_disabled( 'header' );
-$pf_header_rows      = function_exists( '${fn}_get_header_builder_rows' ) ? ${fn}_get_header_builder_rows() : array( 'top' => false, 'main' => true, 'bottom' => false );
-$pf_scroll_behavior  = get_theme_mod( '${fn}_header_scroll_behavior', '${headerCfg.scrollBehavior}' );
+$pf_hide_header     = function_exists( '${fn}_is_element_disabled' ) && ${fn}_is_element_disabled( 'header' );
+$pf_header_rows     = function_exists( '${fn}_get_header_builder_rows' ) ? ${fn}_get_header_builder_rows() : array( 'top' => ${bp.chrome.showAnnouncementBar ? 'true' : 'false'}, 'main' => true, 'bottom' => false );
+$pf_scroll_behavior = get_theme_mod( '${fn}_header_scroll_behavior', '${headerCfg.scrollBehavior}' );
 if ( ! $pf_hide_header && ( ! function_exists( 'elementor_theme_do_location' ) || ! elementor_theme_do_location( 'header' ) ) ) : ?>
-<header id="masthead" class="site-header" role="banner" data-scroll-behavior="<?php echo esc_attr( $pf_scroll_behavior ); ?>" data-hide-announcement="${headerCfg.hideOnScroll.announcementBar ? 'true' : 'false'}" data-hide-rows="${headerCfg.hideOnScroll.secondaryRows ? 'true' : 'false'}" data-hide-utilities="${headerCfg.hideOnScroll.utilities ? 'true' : 'false'}" data-hide-logo="${headerCfg.hideOnScroll.logo ? 'true' : 'false'}">
-${announcementMarkup}	<?php if ( ! empty( $pf_header_rows['top'] ) && is_active_sidebar( 'header-top-row' ) ) : ?>
+<header id="masthead" class="site-header" role="banner" data-pf-widget-only="true" data-scroll-behavior="<?php echo esc_attr( $pf_scroll_behavior ); ?>" data-hide-announcement="${headerCfg.hideOnScroll.announcementBar ? 'true' : 'false'}" data-hide-rows="${headerCfg.hideOnScroll.secondaryRows ? 'true' : 'false'}" data-hide-utilities="${headerCfg.hideOnScroll.utilities ? 'true' : 'false'}" data-hide-logo="${headerCfg.hideOnScroll.logo ? 'true' : 'false'}">
+	<?php if ( ! empty( $pf_header_rows['top'] ) && is_active_sidebar( 'header-top-row' ) ) : ?>
 		<div class="site-header-row site-top-header-wrap">
 			<div class="pf-container"><?php dynamic_sidebar( 'header-top-row' ); ?></div>
 		</div>
 	<?php endif; ?>
-	<?php if ( ! empty( $pf_header_rows['main'] ) ) : ?>
+	<?php if ( ! empty( $pf_header_rows['main'] ) && ( is_active_sidebar( 'header-left' ) || is_active_sidebar( 'header-center' ) || is_active_sidebar( 'header-right' ) ) ) : ?>
 		<div class="site-header-row site-main-header-wrap">
 			<div class="pf-container site-header__inner${layoutClass}">
 ${zoneBlocks}
@@ -2919,7 +3509,6 @@ ${zoneBlocks}
 function buildFooterPhp(bp: WordPressThemeBlueprint): string {
   const slug = sanitizeSlug(bp.slug || bp.themeName);
   const fn = sanitizePhpPrefix(slug);
-  const tagline = escapePhpSingleQuoted(bp.footerTagline);
   const hookBefore = bp.ecosystem.themeSystems.themeHookBridge
     ? `if ( function_exists( '${fn}_do_footer_before_hooks' ) ) { ${fn}_do_footer_before_hooks(); }`
     : '';
@@ -2927,171 +3516,26 @@ function buildFooterPhp(bp: WordPressThemeBlueprint): string {
     ? `if ( function_exists( '${fn}_do_footer_after_hooks' ) ) { ${fn}_do_footer_after_hooks(); }`
     : '';
 
-  const footerWidgets = resolveEffectiveFooterWidgets(bp.chrome, bp.navItems);
-
-  const renderPhpFooterWidget = (widget: FooterWidgetItem): string => {
-    switch (widget.type) {
-      case 'brand-bio': {
-        const bioText = escapePhpSingleQuoted(widget.text || bp.footerTagline);
-        return `\t\t\t\t\t<section class="site-footer__widget">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php bloginfo( 'name' ); ?></h3>
-\t\t\t\t\t\t<p style="margin:0;"><?php echo esc_html( '${bioText}' ); ?></p>
-\t\t\t\t\t</section>`;
-      }
-      case 'link-list': {
-        const heading = escapePhpSingleQuoted(widget.title || 'Explore');
-        const links =
-          widget.links && widget.links.length > 0
-            ? widget.links
-            : bp.navItems.slice(0, 4).map((label) => ({
-                label,
-                url: `#${sanitizeSlug(label, 'section')}`,
-              }));
-        return `\t\t\t\t\t<section class="site-footer__widget">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php echo esc_html( '${heading}' ); ?></h3>
-\t\t\t\t\t\t<ul class="site-footer__links">
-${links
-  .map(
-    (link) =>
-      `\t\t\t\t\t\t\t<li><a href="<?php echo esc_url( '${escapePhpSingleQuoted(sanitizeWidgetUrl(link.url, '#preview-top'))}' ); ?>"><?php echo esc_html( '${escapePhpSingleQuoted(link.label)}' ); ?></a></li>`,
-  )
-  .join('\n')}
-\t\t\t\t\t\t</ul>
-\t\t\t\t\t</section>`;
-      }
-      case 'newsletter': {
-        const heading = escapePhpSingleQuoted(widget.title || 'Newsletter');
-        const copy = widget.text
-          ? `\n\t\t\t\t\t\t<p style="margin:0;"><?php echo esc_html( '${escapePhpSingleQuoted(widget.text)}' ); ?></p>`
-          : '';
-        const placeholder = escapePhpSingleQuoted(widget.placeholder || 'Subscribe for updates...');
-        const btnLabel = escapePhpSingleQuoted(widget.buttonLabel || 'Subscribe');
-        const inputId = `${fn}_${sanitizePhpPrefix(widget.id)}_email`;
-        return `\t\t\t\t\t<section class="site-footer__widget">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php echo esc_html( '${heading}' ); ?></h3>${copy}
-\t\t\t\t\t\t<form class="site-footer__newsletter" method="post" action="#contact">
-\t\t\t\t\t\t\t<label for="${inputId}" class="screen-reader-text"><?php esc_html_e( 'Email address', '${slug}' ); ?></label>
-\t\t\t\t\t\t\t<input id="${inputId}" type="email" name="email" placeholder="<?php echo esc_attr( '${placeholder}' ); ?>" required />
-\t\t\t\t\t\t\t<button type="submit" class="pf-btn pf-btn--primary"><?php echo esc_html( '${btnLabel}' ); ?></button>
-\t\t\t\t\t\t</form>
-\t\t\t\t\t</section>`;
-      }
-      case 'contact-card': {
-        const heading = escapePhpSingleQuoted(widget.title || 'Contact');
-        const rows: string[] = [];
-        if (widget.email) {
-          const email = escapePhpSingleQuoted(widget.email);
-          rows.push(
-            `\t\t\t\t\t\t\t<li><a href="mailto:<?php echo esc_attr( '${email}' ); ?>"><?php echo esc_html( '${email}' ); ?></a></li>`,
-          );
-        }
-        if (widget.phone) {
-          const phone = escapePhpSingleQuoted(widget.phone);
-          const phoneHref = escapePhpSingleQuoted(widget.phone.replace(/[^0-9+]/g, ''));
-          rows.push(
-            `\t\t\t\t\t\t\t<li><a href="tel:<?php echo esc_attr( '${phoneHref}' ); ?>"><?php echo esc_html( '${phone}' ); ?></a></li>`,
-          );
-        }
-        if (widget.address) {
-          rows.push(
-            `\t\t\t\t\t\t\t<li><?php echo esc_html( '${escapePhpSingleQuoted(widget.address)}' ); ?></li>`,
-          );
-        }
-        return `\t\t\t\t\t<section class="site-footer__widget">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php echo esc_html( '${heading}' ); ?></h3>
-\t\t\t\t\t\t<ul class="site-footer__contact">
-${rows.join('\n')}
-\t\t\t\t\t\t</ul>
-\t\t\t\t\t</section>`;
-      }
-      case 'social-links': {
-        const heading = escapePhpSingleQuoted(widget.title || 'Follow Us');
-        const channels =
-          widget.socialChannels && widget.socialChannels.length > 0
-            ? widget.socialChannels
-            : ['Instagram', 'LinkedIn', 'X'];
-        return `\t\t\t\t\t<section class="site-footer__widget">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php echo esc_html( '${heading}' ); ?></h3>
-\t\t\t\t\t\t<div class="site-footer__social">
-${channels.map((ch) => `\t\t\t\t\t\t\t<a href="#contact"><?php echo esc_html( '${escapePhpSingleQuoted(ch)}' ); ?></a>`).join('\n')}
-\t\t\t\t\t\t</div>
-\t\t\t\t\t</section>`;
-      }
-      case 'cta-card': {
-        const heading = escapePhpSingleQuoted(widget.title || 'Start a Project');
-        const copy = widget.text
-          ? `\n\t\t\t\t\t\t<p style="margin:0 0 0.75rem;"><?php echo esc_html( '${escapePhpSingleQuoted(widget.text)}' ); ?></p>`
-          : '';
-        const btnLabel = escapePhpSingleQuoted(widget.buttonLabel || 'Get in Touch');
-        const btnUrl = escapePhpSingleQuoted(sanitizeWidgetUrl(widget.buttonUrl, '#contact'));
-        return `\t\t\t\t\t<section class="site-footer__widget site-footer__cta-card">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php echo esc_html( '${heading}' ); ?></h3>${copy}
-\t\t\t\t\t\t<a class="pf-btn pf-btn--primary" href="<?php echo esc_url( '${btnUrl}' ); ?>"><?php echo esc_html( '${btnLabel}' ); ?></a>
-\t\t\t\t\t</section>`;
-      }
-      case 'recent-posts': {
-        const heading = escapePhpSingleQuoted(widget.title || 'Latest Posts');
-        const count = widget.postCount ?? 3;
-        return `\t\t\t\t\t<section class="site-footer__widget">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php echo esc_html( '${heading}' ); ?></h3>
-\t\t\t\t\t\t<ul class="site-footer__recent-posts">
-\t\t\t\t\t\t\t<?php
-\t\t\t\t\t\t\t$pf_recent = wp_get_recent_posts( array( 'numberposts' => ${count}, 'post_status' => 'publish' ) );
-\t\t\t\t\t\t\tif ( ! empty( $pf_recent ) ) :
-\t\t\t\t\t\t\t\tforeach ( $pf_recent as $pf_post ) :
-\t\t\t\t\t\t\t\t\t?>
-\t\t\t\t\t\t\t\t\t<li><a href="<?php echo esc_url( get_permalink( $pf_post['ID'] ) ); ?>"><?php echo esc_html( $pf_post['post_title'] ); ?></a></li>
-\t\t\t\t\t\t\t\t\t<?php
-\t\t\t\t\t\t\t\tendforeach;
-\t\t\t\t\t\t\t\twp_reset_postdata();
-\t\t\t\t\t\t\telse :
-\t\t\t\t\t\t\t\t?>
-\t\t\t\t\t\t\t\t<li><?php esc_html_e( 'Publish posts to display them here.', '${slug}' ); ?></li>
-\t\t\t\t\t\t\t<?php endif; ?>
-\t\t\t\t\t\t</ul>
-\t\t\t\t\t</section>`;
-      }
-      case 'custom-widget': {
-        const heading = escapePhpSingleQuoted(widget.title || 'Custom Widget');
-        const copy = widget.text
-          ? `\n\t\t\t\t\t\t<p style="margin:0;"><?php echo esc_html( '${escapePhpSingleQuoted(widget.text)}' ); ?></p>`
-          : '';
-        const sc = (widget.shortcode || '').trim();
-        const scOut =
-          sc.startsWith('[') && sc.endsWith(']')
-            ? `\n\t\t\t\t\t\t<div><?php echo do_shortcode( '${escapePhpSingleQuoted(sc)}' ); ?></div>`
-            : '';
-        return `\t\t\t\t\t<section class="site-footer__widget">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php echo esc_html( '${heading}' ); ?></h3>${copy}${scOut}
-\t\t\t\t\t</section>`;
-      }
-    }
-  };
-
   const footerColBlocks: string[] = [];
+  const activeChecks: string[] = [];
   for (let col = 1; col <= bp.chrome.footerColumns; col += 1) {
-    const colWidgets = footerWidgets.filter((w) => w.column === col);
-    const fallbackMarkup =
-      colWidgets.length > 0
-        ? colWidgets.map(renderPhpFooterWidget).join('\n')
-        : `\t\t\t\t\t<section class="site-footer__widget">
-\t\t\t\t\t\t<h3 class="site-footer__heading"><?php bloginfo( 'name' ); ?></h3>
-\t\t\t\t\t\t<p style="margin:0;"><?php echo esc_html( '${tagline}' ); ?></p>
-\t\t\t\t\t</section>`;
-
-    footerColBlocks.push(`\t\t\t<div class="site-footer__col">
-\t\t\t\t<?php if ( is_active_sidebar( 'footer-${col}' ) ) : ?>
-\t\t\t\t\t<?php dynamic_sidebar( 'footer-${col}' ); ?>
-\t\t\t\t<?php else : ?>
-${fallbackMarkup}
-\t\t\t\t<?php endif; ?>
-\t\t\t</div>`);
+    activeChecks.push(`is_active_sidebar( 'footer-${col}' )`);
+    footerColBlocks.push(`\t\t\t\t\t<?php if ( is_active_sidebar( 'footer-${col}' ) ) : ?>
+\t\t\t\t\t\t<div class="site-footer__col">
+\t\t\t\t\t\t\t<?php dynamic_sidebar( 'footer-${col}' ); ?>
+\t\t\t\t\t\t</div>
+\t\t\t\t\t<?php endif; ?>`);
   }
 
   return `<?php
 /**
- * Site footer template with Widgetized Footer Columns (footer-1..${bp.chrome.footerColumns}),
- * Elementor Pro Theme Builder, and universal hook bridge support.
+ * 100% Widget-Driven Site Footer Template.
+ *
+ * Every footer area (footer-top-row and footer-1..footer-${bp.chrome.footerColumns}, including the
+ * shortcode-powered Dynamic Copyright & Date widget) renders strictly from WordPress
+ * widget areas via dynamic_sidebar() with zero hardcoded fallback markup or static
+ * bottom copyright bar. Starter widgets are automatically seeded on theme activation in
+ * inc/components/starter-setup.php and are fully editable under Appearance -> Widgets.
  *
  * @package ${slug}
  */
@@ -3102,16 +3546,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 ?>
 <?php ${hookBefore} ?>
 <?php
-$pf_hide_footer = function_exists( '${fn}_is_element_disabled' ) && ${fn}_is_element_disabled( 'footer' );
-$pf_footer_rows = function_exists( '${fn}_get_footer_builder_rows' ) ? ${fn}_get_footer_builder_rows() : array( 'top' => false, 'middle' => true, 'bottom' => true );
+$pf_hide_footer         = function_exists( '${fn}_is_element_disabled' ) && ${fn}_is_element_disabled( 'footer' );
+$pf_footer_rows         = function_exists( '${fn}_get_footer_builder_rows' ) ? ${fn}_get_footer_builder_rows() : array( 'top' => false, 'middle' => true, 'bottom' => false );
+$pf_has_footer_columns  = ${activeChecks.join(' || ')};
 if ( ! $pf_hide_footer && ( ! function_exists( 'elementor_theme_do_location' ) || ! elementor_theme_do_location( 'footer' ) ) ) : ?>
-<footer id="colophon" class="site-footer" role="contentinfo">
+<footer id="colophon" class="site-footer" role="contentinfo" data-pf-widget-only="true">
 	<?php if ( ! empty( $pf_footer_rows['top'] ) && is_active_sidebar( 'footer-top-row' ) ) : ?>
 		<div class="site-footer-row site-top-footer-wrap">
 			<div class="pf-container"><?php dynamic_sidebar( 'footer-top-row' ); ?></div>
 		</div>
 	<?php endif; ?>
-	<?php if ( ! empty( $pf_footer_rows['middle'] ) ) : ?>
+	<?php if ( ! empty( $pf_footer_rows['middle'] ) && $pf_has_footer_columns ) : ?>
 		<div class="site-footer-row site-middle-footer-wrap">
 			<div class="pf-container">
 				<?php if ( function_exists( '${fn}_do_before_footer_content' ) ) { ${fn}_do_before_footer_content(); } ?>
@@ -3119,30 +3564,6 @@ if ( ! $pf_hide_footer && ( ! function_exists( 'elementor_theme_do_location' ) |
 ${footerColBlocks.join('\n')}
 				</div>
 				<?php if ( function_exists( '${fn}_do_after_footer_content' ) ) { ${fn}_do_after_footer_content(); } ?>
-			</div>
-		</div>
-	<?php endif; ?>
-	<?php if ( ! empty( $pf_footer_rows['bottom'] ) ) : ?>
-		<div class="site-footer-row site-bottom-footer-wrap">
-			<div class="pf-container">
-				<div class="site-footer__bottom">
-			<p style="margin:0;">
-				&copy; <?php echo esc_html( gmdate( 'Y' ) ); ?> <?php bloginfo( 'name' ); ?>
-			</p>
-			<?php if ( has_nav_menu( 'footer' ) ) : ?>
-				<nav aria-label="<?php esc_attr_e( 'Footer Navigation', '${slug}' ); ?>">
-					<?php
-					wp_nav_menu(
-						array(
-							'theme_location' => 'footer',
-							'container'      => false,
-							'depth'          => 1,
-						)
-					);
-					?>
-				</nav>
-			<?php endif; ?>
-				</div>
 			</div>
 		</div>
 	<?php endif; ?>
@@ -3165,6 +3586,69 @@ function buildHeroSlideStudioPhp(
   const ss = bp.plugins.slideStudioPro;
   const shortcode = sanitizeShortcodeTag(ss.shortcodeTag, 'slidestudio_pro');
   const ssP = sanitizeCssClassPrefix(ss.cssPrefix, 'slidestudio');
+  const isFullWidthLayout = bp.layoutStyle === 'full-width-hero-slider';
+
+  if (isFullWidthLayout) {
+    const fullWidthFallbackImg = heroAsset
+      ? `\t\t\t\t\t<img src="<?php echo esc_url( get_template_directory_uri() . '/${escapePhpSingleQuoted(heroAsset.relativePath)}' ); ?>" alt="<?php echo esc_attr( '${escapePhpSingleQuoted(bp.themeName)}' ); ?>" />`
+      : '';
+
+    return `<?php
+/**
+ * Full-Width Homepage Hero Slider placeholder & live SlideStudio Pro integration.
+ *
+ * When SlideStudio Pro is active, executes [${escapePhpSingleQuoted(shortcode)} id="hero"] edge-to-edge.
+ * Before SlideStudio Pro is installed/activated, renders a clean full-bleed hero placeholder stage
+ * with an administrator-only setup cue.
+ *
+ * @package ${slug}
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+if ( function_exists( '${fn}_is_slidestudio_active' ) && ${fn}_is_slidestudio_active() ) :
+	?>
+	<div class="${escapeHtml(ssP)}-container ${escapeHtml(ssP)}-container--fullwidth">
+		<?php echo do_shortcode( '[${escapePhpSingleQuoted(shortcode)} id="hero"]' ); ?>
+	</div>
+<?php else : ?>
+	<div class="pf-hero-slider-stage" data-pf-slidestudio-placeholder="true">
+		<div class="pf-hero-slider-stage__media" aria-hidden="true">
+			<?php if ( has_post_thumbnail() ) : ?>
+				<?php the_post_thumbnail( 'full' ); ?>
+			<?php else : ?>
+${fullWidthFallbackImg}
+			<?php endif; ?>
+			<div class="pf-hero-slider-stage__scrim"></div>
+		</div>
+		<div class="pf-hero-slider-stage__inner">
+			<div class="pf-container">
+				<p class="pf-eyebrow pf-hero-slider-stage__eyebrow"><?php echo esc_html( '${escapePhpSingleQuoted(bp.hero.eyebrow)}' ); ?></p>
+				<h1 class="pf-hero-title pf-hero-editorial pf-hero-slider-stage__title"><?php echo esc_html( '${escapePhpSingleQuoted(bp.hero.headline)}' ); ?></h1>
+				<p class="pf-hero-lead pf-hero-slider-stage__lead"><?php echo esc_html( '${escapePhpSingleQuoted(bp.hero.subheadline)}' ); ?></p>
+				<div class="pf-actions">
+					<a class="pf-btn pf-btn--primary" href="#recent-posts"><?php echo esc_html( '${escapePhpSingleQuoted(bp.hero.primaryCta)}' ); ?></a>
+					<a class="pf-btn pf-btn--secondary pf-hero-slider-stage__btn-secondary" href="<?php echo esc_url( function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'contact-us' ) : home_url( '/contact-us/' ) ); ?>"><?php echo esc_html( '${escapePhpSingleQuoted(bp.hero.secondaryCta)}' ); ?></a>
+				</div>
+			</div>
+		</div>
+		<?php if ( current_user_can( 'edit_theme_options' ) ) : ?>
+			<div class="pf-hero-slider-stage__admin-bar">
+				<div class="pf-container">
+					<strong><?php esc_html_e( 'SlideStudio Pro Full-Width Placeholder:', '${slug}' ); ?></strong>
+					<?php esc_html_e( 'Install & activate SlideStudio Pro to auto-render', '${slug}' ); ?>
+					<code>[<?php echo esc_html( '${escapePhpSingleQuoted(shortcode)}' ); ?> id="hero"]</code>
+					<?php esc_html_e( 'here edge-to-edge, or add a slider block to Appearance > Widgets > Homepage Full-Width Hero Slider.', '${slug}' ); ?>
+				</div>
+			</div>
+		<?php endif; ?>
+	</div>
+<?php endif; ?>
+`;
+  }
+
   const fallbackHeroHtml = heroAsset
     ? `\t\t\t\t\t\t\t<img src="<?php echo esc_url( get_template_directory_uri() . '/${escapePhpSingleQuoted(heroAsset.relativePath)}' ); ?>" alt="<?php echo esc_attr( '${escapePhpSingleQuoted(bp.themeName)}' ); ?>" style="width:100%;height:100%;object-fit:cover;display:block;" />`
     : `\t\t\t\t\t\t\t<div style="width:100%;height:100%;min-height:220px;display:flex;align-items:flex-end;padding:2rem;background:linear-gradient(135deg, color-mix(in srgb, var(--wp-primary) 88%, #0f172a) 0%, #0f172a 100%);color:#ffffff;">
@@ -3455,7 +3939,7 @@ get_header();
 ?>
 <main id="primary-content" role="main">
 	<?php do_action( '${fn}_front_page_before_hero' ); ?>
-	<section class="pf-front-hero-fullwidth" aria-label="<?php esc_attr_e( 'Homepage Hero Slider', '${slug}' ); ?>">
+	<section class="pf-front-hero-fullwidth${bp.layoutStyle === 'full-width-hero-slider' ? ' pf-front-hero-fullwidth--slider-stage' : ''}" aria-label="<?php esc_attr_e( 'Homepage Hero Slider', '${slug}' ); ?>">
 		<?php if ( is_active_sidebar( 'homepage-hero' ) ) : ?>
 			<div class="pf-front-hero-widget-wrap">
 				<?php dynamic_sidebar( 'homepage-hero' ); ?>
@@ -3463,28 +3947,56 @@ get_header();
 		<?php elseif ( ${bp.plugins.slideStudioPro.enabled ? 'true' : 'false'} ) : ?>
 			<?php get_template_part( 'template-parts/hero', 'slidestudio' ); ?>
 		<?php else : ?>
-			<div class="pf-section">
-				<div class="pf-container">
-					<div class="pf-hero-grid">
-						<div>
-							<p class="pf-eyebrow"><?php echo esc_html( '${safeEyebrow}' ); ?></p>
-							<h1 class="pf-hero-title pf-hero-editorial"><?php echo esc_html( '${safeHeadline}' ); ?></h1>
-							<p class="pf-hero-lead"><?php echo esc_html( '${safeSubheadline}' ); ?></p>
-							<div class="pf-actions">
-								<a class="pf-btn pf-btn--primary" href="#recent-posts"><?php echo esc_html( '${safePrimaryCta}' ); ?></a>
-								<a class="pf-btn pf-btn--secondary" href="<?php echo esc_url( function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'contact-us' ) : home_url( '/contact-us/' ) ); ?>"><?php echo esc_html( '${safeSecondaryCta}' ); ?></a>
-							</div>
-						</div>
+${
+  bp.layoutStyle === 'full-width-hero-slider'
+    ? `\t\t\t<div class="pf-hero-slider-stage" data-pf-slidestudio-placeholder="true">
+\t\t\t\t<div class="pf-hero-slider-stage__media" aria-hidden="true">
+${heroAsset ? `\t\t\t\t\t<img src="<?php echo esc_url( get_template_directory_uri() . '/${escapePhpSingleQuoted(heroAsset.relativePath)}' ); ?>" alt="<?php echo esc_attr( '${escapePhpSingleQuoted(bp.themeName)}' ); ?>" />` : ''}
+\t\t\t\t\t<div class="pf-hero-slider-stage__scrim"></div>
+\t\t\t\t</div>
+\t\t\t\t<div class="pf-hero-slider-stage__inner">
+\t\t\t\t\t<div class="pf-container">
+\t\t\t\t\t\t<p class="pf-eyebrow pf-hero-slider-stage__eyebrow"><?php echo esc_html( '${safeEyebrow}' ); ?></p>
+\t\t\t\t\t\t<h1 class="pf-hero-title pf-hero-editorial pf-hero-slider-stage__title"><?php echo esc_html( '${safeHeadline}' ); ?></h1>
+\t\t\t\t\t\t<p class="pf-hero-lead pf-hero-slider-stage__lead"><?php echo esc_html( '${safeSubheadline}' ); ?></p>
+\t\t\t\t\t\t<div class="pf-actions">
+\t\t\t\t\t\t\t<a class="pf-btn pf-btn--primary" href="#recent-posts"><?php echo esc_html( '${safePrimaryCta}' ); ?></a>
+\t\t\t\t\t\t\t<a class="pf-btn pf-btn--secondary pf-hero-slider-stage__btn-secondary" href="<?php echo esc_url( function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'contact-us' ) : home_url( '/contact-us/' ) ); ?>"><?php echo esc_html( '${safeSecondaryCta}' ); ?></a>
+\t\t\t\t\t\t</div>
+\t\t\t\t\t</div>
+\t\t\t\t</div>
+\t\t\t\t<?php if ( current_user_can( 'edit_theme_options' ) ) : ?>
+\t\t\t\t\t<div class="pf-hero-slider-stage__admin-bar">
+\t\t\t\t\t\t<div class="pf-container">
+\t\t\t\t\t\t\t<strong><?php esc_html_e( 'Full-Width Homepage Hero Slider:', '${slug}' ); ?></strong>
+\t\t\t\t\t\t\t<?php esc_html_e( 'Add a SlideStudio Pro block, Shortcode block, or Cover block to Appearance > Widgets > Homepage Full-Width Hero Slider to replace this placeholder automatically.', '${slug}' ); ?>
+\t\t\t\t\t\t</div>
+\t\t\t\t\t</div>
+\t\t\t\t<?php endif; ?>
+\t\t\t</div>`
+    : `\t\t\t<div class="pf-section">
+\t\t\t\t<div class="pf-container">
+\t\t\t\t\t<div class="pf-hero-grid">
+\t\t\t\t\t\t<div>
+\t\t\t\t\t\t\t<p class="pf-eyebrow"><?php echo esc_html( '${safeEyebrow}' ); ?></p>
+\t\t\t\t\t\t\t<h1 class="pf-hero-title pf-hero-editorial"><?php echo esc_html( '${safeHeadline}' ); ?></h1>
+\t\t\t\t\t\t\t<p class="pf-hero-lead"><?php echo esc_html( '${safeSubheadline}' ); ?></p>
+\t\t\t\t\t\t\t<div class="pf-actions">
+\t\t\t\t\t\t\t\t<a class="pf-btn pf-btn--primary" href="#recent-posts"><?php echo esc_html( '${safePrimaryCta}' ); ?></a>
+\t\t\t\t\t\t\t\t<a class="pf-btn pf-btn--secondary" href="<?php echo esc_url( function_exists( '${fn}_get_page_url' ) ? ${fn}_get_page_url( 'contact-us' ) : home_url( '/contact-us/' ) ); ?>"><?php echo esc_html( '${safeSecondaryCta}' ); ?></a>
+\t\t\t\t\t\t\t</div>
+\t\t\t\t\t\t</div>
 ${fallbackMediaMarkup}
-					</div>
-					<?php if ( current_user_can( 'edit_theme_options' ) ) : ?>
-						<p class="pf-front-hero-hint">
-							<strong><?php esc_html_e( 'Full-Width Homepage Hero Slider:', '${slug}' ); ?></strong>
-							<?php esc_html_e( 'Add any slider widget, Shortcode block, or Cover block to Appearance > Widgets > Homepage Full-Width Hero Slider to replace this stage automatically.', '${slug}' ); ?>
-						</p>
-					<?php endif; ?>
-				</div>
-			</div>
+\t\t\t\t\t</div>
+\t\t\t\t\t<?php if ( current_user_can( 'edit_theme_options' ) ) : ?>
+\t\t\t\t\t\t<p class="pf-front-hero-hint">
+\t\t\t\t\t\t\t<strong><?php esc_html_e( 'Full-Width Homepage Hero Slider:', '${slug}' ); ?></strong>
+\t\t\t\t\t\t\t<?php esc_html_e( 'Add any slider widget, Shortcode block, or Cover block to Appearance > Widgets > Homepage Full-Width Hero Slider to replace this stage automatically.', '${slug}' ); ?>
+\t\t\t\t\t\t</p>
+\t\t\t\t\t<?php endif; ?>
+\t\t\t\t</div>
+\t\t\t</div>`
+}
 		<?php endif; ?>
 	</section>
 	<?php do_action( '${fn}_front_page_after_hero' ); ?>
@@ -4035,9 +4547,13 @@ function buildThemeJs(bp: WordPressThemeBlueprint): string {
 
   var header = document.getElementById('masthead');
   var toggle = document.querySelector('.menu-toggle');
-  var nav = document.getElementById('primary-navigation');
+  var navControlId = toggle ? toggle.getAttribute('aria-controls') : '';
+  var nav =
+    (navControlId ? document.getElementById(navControlId) : null) ||
+    document.getElementById('primary-navigation') ||
+    document.querySelector('.primary-navigation');
   var closeBtn = nav ? nav.querySelector('.pf-mobile-menu-close') : null;
-  var mobileBreakpoint = nav ? parseInt(nav.getAttribute('data-mobile-breakpoint'), 10) || ${resolveMegaMenuMobileSettings(resolveEffectiveMegaMenu(bp)).mobileBreakpointPx} : ${resolveMegaMenuMobileSettings(resolveEffectiveMegaMenu(bp)).mobileBreakpointPx};
+  var mobileBreakpoint = nav ? parseInt(nav.getAttribute('data-mobile-breakpoint'), 10) || 960 : 960;
 
   if (toggle && nav) {
     var setMobileMenuOpen = function (nextOpen, restoreFocus) {
@@ -4062,17 +4578,8 @@ function buildThemeJs(bp: WordPressThemeBlueprint): string {
         window.requestAnimationFrame(function () {
           closeBtn.focus();
         });
-      } else if (!nextOpen) {
-        nav.querySelectorAll('.is-mega-open').forEach(function (openItem) {
-          openItem.classList.remove('is-mega-open');
-          var accToggle = openItem.querySelector('.pf-mega-toggle');
-          if (accToggle) {
-            accToggle.setAttribute('aria-expanded', 'false');
-          }
-        });
-        if (restoreFocus && typeof toggle.focus === 'function') {
-          toggle.focus();
-        }
+      } else if (!nextOpen && restoreFocus && typeof toggle.focus === 'function') {
+        toggle.focus();
       }
     };
 
@@ -4093,15 +4600,6 @@ function buildThemeJs(bp: WordPressThemeBlueprint): string {
       }
       var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
       if (link) {
-        var rawHref = (link.getAttribute('href') || '').trim();
-        var parentMega = link.closest('.pf-nav-item--has-mega, .pf-nav-item--has-dropdown');
-        if (
-          parentMega &&
-          link.classList.contains('pf-nav-item__link') &&
-          (rawHref === '' || rawHref === '#')
-        ) {
-          return;
-        }
         setMobileMenuOpen(false, false);
       }
     });
@@ -4189,7 +4687,6 @@ function buildThemeJs(bp: WordPressThemeBlueprint): string {
     }
   }
 ${darkModeBlock}
-${generateWpMegaMenuJs()}
   // Notify SlideStudio Pro instances cleanly on viewport orientation changes
   var resizeTimer;
   window.addEventListener('orientationchange', function () {
@@ -4276,15 +4773,15 @@ ${bundledLines.length > 0 ? `\n== Bundled Brand, Media & Plugin Assets ==\n${bun
     return `ENABLED (${u.summaryLabel}) — inc/theme-updater.php hooks WordPress core Dashboard > Updates & Appearance > Themes (with Update URI header in style.css, 12-hour transient caching, ZIP folder slug normalization, and manual "Check for Updates Now" inside Appearance > Theme Setup). For private GitHub repos or Google Drive API v3, optionally define ${fnUpper}_GITHUB_TOKEN or ${fnUpper}_GDRIVE_API_KEY in wp-config.php (or configure in Appearance > Theme Setup).`;
   })()}
 
-== Preconfigured Starter Pages, Mega Menu & Non-Destructive Widgets ==
-* Auto-Setup on Theme Activation: ENABLED — inc/components/starter-setup.php idempotently creates missing Home, Blog, and Contact Us pages, configures Reading Settings (static Front Page + Posts Page so front-page.php is active immediately), auto-builds the Primary Mega Menu from current published pages with nested columns/descriptions/icons/promo cards, populates empty Homepage Hero, Footer & Mega Menu Widget Areas (mega-menu-1..4), and seeds starter posts on blank blogs (never overwriting existing pages, menus, widgets, or posts).
-* Native WordPress Mega Menu Builder: ENABLED — inc/mega-menu.php extends Appearance > Menus with drag-and-indent multi-column Mega Menu controls (2-4 columns, panel width, icons, badges, descriptions, featured image cards, promo cards, live WordPress Widget Areas mega-menu-1..4, and per-item Hide on Mobile) plus Customizer controls under Appearance > Customize > Theme Options > Mega Menu (including responsive full-screen mobile overlay breakpoint ${resolveMegaMenuMobileSettings(bp.megaMenu).mobileBreakpointPx}px and mobile widget/promo visibility toggles).
+== Preconfigured Starter Pages, Native Navigation & Non-Destructive Widgets ==
+* Auto-Setup on Theme Activation: ENABLED — inc/components/starter-setup.php idempotently creates missing Home, Blog, and Contact Us pages, configures Reading Settings (static Front Page + Posts Page so front-page.php is active immediately), seeds a clean standard Primary Navigation menu from current published pages, populates empty Homepage Hero & Footer Widget Areas, and seeds starter posts on blank blogs (never overwriting existing pages, menus, widgets, or posts).
+* Native WordPress Navigation: ENABLED — The seeded [pf_primary_nav] header widget renders clean native wp_nav_menu() with full multi-level .sub-menu desktop dropdowns, a responsive mobile drawer, and a compact preview-free placeholder inside Appearance > Widgets.
 * Native WordPress Recent Posts Grid: ${rp.enabled ? `ENABLED — ${rp.columns}-column responsive WP_Query post grid ("${rp.cardDensity}" density) on front-page.php, home.php, and archives via template-parts/content-post-card.php.` : 'Disabled in this build.'}
 * Basic Navigation: Home, Blog, Contact Us${bp.ecosystem.woocommerce.enabled ? ' + Shop' : ''}${bp.ecosystem.learnDash.enabled ? ' + Courses' : ''} with automatic WordPress permalink fallbacks in header.php.
 
 == Standard WordPress front-page.php Full-Width Hero Slider ==
 * Hybrid PHP Default (front-page.php Active): Exported themes run in Hybrid PHP mode (theme.json v3 + Gutenberg editor support with FSE block templates off by default) so WordPress always loads front-page.php for the homepage rather than bypassing PHP templates via templates/index.html.
-* Homepage-Only Full-Width Hero Slider: front-page.php renders the full-width hero stage exclusively on the homepage, checking Appearance > Widgets > Homepage Full-Width Hero Slider (homepage-hero) first, falling back to SlideStudio Pro (template-parts/hero-slidestudio.php) when enabled, and otherwise displaying the theme's built-in hero showcase.
+* Homepage-Only Full-Width Hero Slider: front-page.php renders the full-width hero stage exclusively on the homepage (layout "${bp.layoutStyle}"), checking Appearance > Widgets > Homepage Full-Width Hero Slider (homepage-hero) first, then rendering SlideStudio Pro (template-parts/hero-slidestudio.php) edge-to-edge when active—or displaying a clean full-bleed SlideStudio Pro placeholder stage until the plugin is installed and activated.
 * Consistent Site-Wide Chrome: Standard pages (page.php, home.php, page-contact-us.php) share the exact same 3-row header, Basic Navigation, global palette tokens, unified Page Title Band (template-parts/page-title-band.php), and footer with zero hero slider.
 
 == Kadence Standalone Architecture ==
@@ -4295,11 +4792,13 @@ ${bundledLines.length > 0 ? `\n== Bundled Brand, Media & Plugin Assets ==\n${bun
 * Kadence Hooked Elements Engine: ${k.hookedElements ? 'ENABLED — inc/components/elements.php provides declarative hook targeting by WordPress location rules.' : 'Disabled in this build.'}
 * Font Delivery & Assets: ${k.fontDelivery} mode via inc/components/fonts.php · Zero-jQuery deferred vanilla JS (${k.zeroJqueryAssets ? 'enabled' : 'standard'}) · Default layout: ${k.defaultSidebarLayout} / ${k.contentContainerMode}.
 
-== Header, Monogram Logo Placeholder, Footer & Dark Mode ==
-* Header Layout: ${bp.chrome.headerLayout} (${bp.chrome.headerBehavior})${bp.chrome.showAnnouncementBar ? ' with top announcement bar' : ''}.
+== Header, Monogram Logo Placeholder, Widgetized Footer & Shortcodes ==
+* 100% Widget-Driven Header & Footer: header.php and footer.php render strictly from registered WordPress widget areas (header-top-row, header-left, header-center, header-right, header-bottom-row, footer-top-row, and footer-1..footer-${bp.chrome.footerColumns}) with zero hardcoded template fallback markup or static copyright bars. Default Block widgets matching your Studio layout are automatically seeded into empty areas on theme activation (and via Appearance > Theme Setup) without overwriting user edits.
+* Dynamic Copyright & Date Shortcodes: Use [pf_year] (or [current_year]), [pf_date format="F j, Y"] (or [current_date]), [pf_site_name] (or [site_name]), and [pf_copyright start_year="2020" show_date="true"] inside any standard WordPress Block or Classic Text widget (enabled via widget_text and widget_block_content filters). Header utility shortcodes [pf_site_brand], [pf_primary_nav], [pf_header_search], [pf_woo_cart], and [pf_dark_toggle] power seeded header Block widgets.
+* Header Layout: ${bp.chrome.headerLayout} (${bp.chrome.headerBehavior})${bp.chrome.showAnnouncementBar ? ' with seeded header-top-row announcement widget' : ''}.
 * Logo Placeholder & Text Fallback: Mode "${brandLogoCfg.logoDisplayMode}"${brandLogoCfg.showSiteTagline ? ' with site tagline enabled' : ''}. Displays uploaded/Custom Logo when active, falls back to a rounded monogram badge + site name placeholder when no logo image is set, or renders styled display-font site title text when disabled/removed.
 * Fixed Header Height & Scroll: Desktop ${resolveHeaderHeightConfig(bp.chrome).desktopHeightPx}px · Mobile ${resolveHeaderHeightConfig(bp.chrome).mobileHeightPx}px · Scroll mode "${resolveHeaderHeightConfig(bp.chrome).scrollBehavior}"${resolveHeaderHeightConfig(bp.chrome).scrollBehavior === 'shrink' ? ` (shrinks to ${resolveHeaderHeightConfig(bp.chrome).shrinkHeightPx}px desktop / ${resolveHeaderHeightConfig(bp.chrome).mobileShrinkHeightPx}px mobile)` : ''}. Adjustable in Appearance > Customize > Theme Options > Header & Scroll.
-* Footer Layout: ${bp.chrome.footerColumns}-column widgetized footer${bp.chrome.showFooterNewsletter ? ' with newsletter subscription bar' : ''}.
+* Footer Layout: ${bp.chrome.footerColumns}-column 100% widgetized footer with Dynamic Copyright & Date widget seeded inside the footer columns${bp.chrome.showFooterNewsletter ? ' and newsletter widget' : ''}.
 * Dark Mode Strategy: ${bp.darkMode.strategy === 'off' ? 'Disabled (Light theme only).' : `${bp.darkMode.strategy} — CSS token variables under [data-theme="dark"] + accessible header switcher in assets/js/theme.js.`}
 
 == Custom Plugin Compatibility ==
@@ -4348,7 +4847,7 @@ export function generateWordPressThemeFiles(
   const files: Array<Omit<GeneratedThemeFile, 'sizeBytes'>> = [
     { path: 'style.css', language: 'css', category: 'core', content: buildStyleCss(bp) },
     { path: 'theme.json', language: 'json', category: 'core', content: buildThemeJson(bp) },
-    { path: 'functions.php', language: 'php', category: 'core', content: buildFunctionsPhp(bp) },
+    { path: 'functions.php', language: 'php', category: 'core', content: buildFunctionsPhp(bp, logoAsset) },
     ...generateKadenceArchitectureFiles(bp),
     {
       path: 'inc/plugin-compat.php',
@@ -4377,12 +4876,6 @@ export function generateWordPressThemeFiles(
         ]
       : []),
     {
-      path: 'inc/mega-menu.php',
-      language: 'php',
-      category: 'architecture',
-      content: generateWpMegaMenuPhp(bp, fn, slug),
-    },
-    {
       path: 'inc/theme-setup.php',
       language: 'php',
       category: 'architecture',
@@ -4399,7 +4892,7 @@ export function generateWordPressThemeFiles(
       path: 'header.php',
       language: 'php',
       category: 'template',
-      content: buildHeaderPhp(bp, logoAsset),
+      content: buildHeaderPhp(bp),
     },
     { path: 'footer.php', language: 'php', category: 'template', content: buildFooterPhp(bp) },
     {

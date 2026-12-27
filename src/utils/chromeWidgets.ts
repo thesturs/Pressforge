@@ -1,4 +1,5 @@
 import type {
+  CopyrightDateFormat,
   FooterWidgetColumn,
   FooterWidgetItem,
   FooterWidgetLink,
@@ -56,10 +57,10 @@ export const HEADER_WIDGET_CATALOG: HeaderWidgetMeta[] = [
   },
   {
     type: 'nav-menu',
-    name: 'Navigation Menu',
-    shortDesc: 'Primary WordPress menu links with style variants',
-    defaultZone: 'center',
-    wpWidgetRole: 'wp_nav_menu(primary)',
+    name: 'Header Navigation',
+    shortDesc: 'Renders your native WordPress navigation menu (wp_nav_menu) in the header zone',
+    defaultZone: 'right',
+    wpWidgetRole: 'Native wp_nav_menu',
   },
   {
     type: 'cta-button',
@@ -102,6 +103,13 @@ export const HEADER_WIDGET_CATALOG: HeaderWidgetMeta[] = [
     shortDesc: 'Short email, phone, or studio availability label',
     defaultZone: 'left',
     wpWidgetRole: 'Text Widget',
+  },
+  {
+    type: 'announcement',
+    name: 'Announcement Notice',
+    shortDesc: 'Compact promo or studio status notice widget inside a header zone',
+    defaultZone: 'center',
+    wpWidgetRole: 'Announcement Block Widget',
   },
   {
     type: 'custom-slot',
@@ -156,12 +164,41 @@ export const FOOTER_WIDGET_CATALOG: FooterWidgetMeta[] = [
     wpWidgetRole: 'WP Recent Posts',
   },
   {
+    type: 'copyright',
+    name: 'Dynamic Copyright & Date',
+    shortDesc: 'Shortcode-powered live year, date, and site copyright notice inside a footer column',
+    wpWidgetRole: 'Block / Text Shortcode Widget',
+  },
+  {
     type: 'custom-widget',
     name: 'Custom Text / Shortcode',
     shortDesc: 'Custom note or WordPress shortcode output',
     wpWidgetRole: 'Shortcode / Custom HTML',
   },
 ];
+
+export const COPYRIGHT_DATE_FORMATS: Array<{ value: CopyrightDateFormat; label: string; example: string }> = [
+  { value: 'none', label: 'Year Only (Hide Full Date)', example: '2026' },
+  { value: 'F j, Y', label: 'Long Date (F j, Y)', example: 'December 27, 2026' },
+  { value: 'M j, Y', label: 'Short Month (M j, Y)', example: 'Dec 27, 2026' },
+  { value: 'j F Y', label: 'Day First (j F Y)', example: '27 December 2026' },
+  { value: 'Y-m-d', label: 'ISO Date (Y-m-d)', example: '2026-12-27' },
+];
+
+export const COPYRIGHT_SHORTCODE_TOKENS: Array<{ token: string; description: string }> = [
+  { token: '[pf_year]', description: 'Current 4-digit year' },
+  { token: '[pf_date]', description: 'Live formatted date' },
+  { token: '[pf_site_name]', description: 'WordPress site title' },
+  { token: '[pf_copyright]', description: 'Full © year + site name' },
+];
+
+const ALLOWED_COPYRIGHT_DATE_FORMATS = new Set<CopyrightDateFormat>([
+  'none',
+  'F j, Y',
+  'Y-m-d',
+  'M j, Y',
+  'j F Y',
+]);
 
 const ALLOWED_HEADER_TYPES = new Set<HeaderWidgetType>(
   HEADER_WIDGET_CATALOG.map((item) => item.type),
@@ -170,6 +207,130 @@ const ALLOWED_FOOTER_TYPES = new Set<FooterWidgetType>(
   FOOTER_WIDGET_CATALOG.map((item) => item.type),
 );
 const ALLOWED_ZONES = new Set<HeaderWidgetZone>(['left', 'center', 'right']);
+
+const MONTH_NAMES_FULL = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+const MONTH_NAMES_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+export function formatDynamicDate(format: string, now: Date = new Date()): string {
+  const year = String(now.getFullYear());
+  const monthIdx = now.getMonth();
+  const monthNum = String(monthIdx + 1).padStart(2, '0');
+  const day = now.getDate();
+  const dayPadded = String(day).padStart(2, '0');
+
+  switch (format.trim()) {
+    case 'Y-m-d':
+      return `${year}-${monthNum}-${dayPadded}`;
+    case 'M j, Y':
+      return `${MONTH_NAMES_SHORT[monthIdx]} ${day}, ${year}`;
+    case 'j F Y':
+      return `${day} ${MONTH_NAMES_FULL[monthIdx]} ${year}`;
+    case 'Y':
+      return year;
+    case 'F j, Y':
+    default:
+      return `${MONTH_NAMES_FULL[monthIdx]} ${day}, ${year}`;
+  }
+}
+
+export function sanitizeStartYear(raw: string | undefined): string | undefined {
+  const digits = (raw || '').replace(/[^0-9]/g, '').slice(0, 4);
+  if (digits.length !== 4) return undefined;
+  const parsed = Number(digits);
+  if (!Number.isFinite(parsed) || parsed < 1900 || parsed > 2100) return undefined;
+  return digits;
+}
+
+export function sanitizeCopyrightDateFormat(raw: string | undefined): CopyrightDateFormat {
+  if (raw && ALLOWED_COPYRIGHT_DATE_FORMATS.has(raw as CopyrightDateFormat)) {
+    return raw as CopyrightDateFormat;
+  }
+  return 'F j, Y';
+}
+
+export function formatCopyrightYearRange(startYear: string | undefined, currentYear: number): string {
+  const clean = sanitizeStartYear(startYear);
+  if (!clean) return String(currentYear);
+  const start = Number(clean);
+  if (start >= currentYear) return String(currentYear);
+  return `${start}\u2013${currentYear}`;
+}
+
+/**
+ * Evaluates PressForge dynamic copyright & date shortcodes ([pf_year], [pf_date],
+ * [pf_site_name], [pf_copyright], and standard aliases [current_year], [current_date],
+ * [site_name], [copyright]) for live Studio preview parity with WordPress PHP output.
+ */
+export function evaluateDynamicWidgetShortcodes(
+  template: string,
+  opts: {
+    siteName: string;
+    startYear?: string;
+    dateFormat?: CopyrightDateFormat;
+    now?: Date;
+  },
+): string {
+  const now = opts.now ?? new Date();
+  const currentYear = now.getFullYear();
+  const activeDateFormat =
+    opts.dateFormat && opts.dateFormat !== 'none' ? opts.dateFormat : 'F j, Y';
+  const siteName = (opts.siteName || 'Site Name').trim();
+
+  const source = (template || '© [pf_year] [pf_site_name]. All rights reserved.').trim();
+
+  return source
+    .replace(/\[(?:pf_year|current_year)\b[^\]]*\]/gi, (match) => {
+      const startAttr = match.match(/start_year=["'](\d{4})["']/i)?.[1];
+      return formatCopyrightYearRange(startAttr ?? opts.startYear, currentYear);
+    })
+    .replace(/\[(?:pf_date|current_date)\b([^\]]*)\]/gi, (_match, attrs: string) => {
+      const fmtAttr = attrs?.match(/format=["']([^"']+)["']/i)?.[1];
+      return formatDynamicDate(fmtAttr || activeDateFormat, now);
+    })
+    .replace(/\[(?:pf_site_name|site_name)\b[^\]]*\]/gi, () => siteName)
+    .replace(/\[(?:pf_copyright|copyright)\b([^\]]*)\]/gi, (_match, attrs: string) => {
+      const startAttr = attrs?.match(/start_year=["'](\d{4})["']/i)?.[1];
+      const textAttr = attrs?.match(/text=["']([^"']*)["']/i)?.[1];
+      const showDateAttr = attrs?.match(/show_date=["']([^"']+)["']/i)?.[1];
+      const fmtAttr = attrs?.match(/date_format=["']([^"']+)["']/i)?.[1];
+      const yr = formatCopyrightYearRange(startAttr ?? opts.startYear, currentYear);
+      const suffix = textAttr !== undefined ? ` ${textAttr.trim()}` : ' All rights reserved.';
+      const dateSegment =
+        showDateAttr === 'true'
+          ? ` · ${formatDynamicDate(fmtAttr || activeDateFormat, now)}`
+          : '';
+      return `© ${yr} ${siteName}.${suffix}${dateSegment}`.replace(/\.\s*\./g, '.').trim();
+    });
+}
+
+/**
+ * Builds the canonical WordPress shortcode template stored in a seeded Block widget
+ * for a Dynamic Copyright & Date footer widget.
+ */
+export function buildCopyrightShortcodeTemplate(widget: FooterWidgetItem): {
+  primaryLine: string;
+  dateLine: string;
+} {
+  const start = sanitizeStartYear(widget.startYear);
+  const yearToken = start ? `[pf_year start_year="${start}"]` : '[pf_year]';
+  let primaryLine = (widget.text || '© [pf_year] [pf_site_name]. All rights reserved.').trim();
+  if (start && primaryLine.includes('[pf_year]') && !primaryLine.includes('start_year=')) {
+    primaryLine = primaryLine.replace(/\[pf_year\]/g, yearToken);
+  }
+  const fmt = sanitizeCopyrightDateFormat(widget.dateFormat);
+  const hasInlineDate = /\[(?:pf_date|current_date)\b/i.test(primaryLine);
+  const dateLine =
+    fmt !== 'none' && !hasInlineDate ? `[pf_date format="${fmt}"]` : '';
+
+  return { primaryLine, dateLine };
+}
 
 export function sanitizeWidgetUrl(raw: string | undefined, fallback = '#contact'): string {
   const trimmed = (raw || '').trim().slice(0, 180);
@@ -214,14 +375,21 @@ function createUniqueWidgetId(prefix: string, existingIds: Set<string>): string 
 }
 
 export function buildDefaultHeaderWidgets(
-  chrome: Pick<ThemeChromeConfig, 'headerLayout' | 'showHeaderSearch' | 'showHeaderCart'>,
+  chrome: Pick<
+    ThemeChromeConfig,
+    'headerLayout' | 'showHeaderSearch' | 'showHeaderCart' | 'showHeaderDarkToggle'
+  >,
   navItems: string[] = ['Home', 'Blog', 'Contact Us'],
-  includeDarkToggle = true,
+  includeDarkToggle = Boolean(chrome.showHeaderDarkToggle),
 ): HeaderWidgetItem[] {
   const brandZone: HeaderWidgetZone =
     chrome.headerLayout === 'center' || chrome.headerLayout === 'split' ? 'center' : 'left';
   const navZone: HeaderWidgetZone =
-    chrome.headerLayout === 'split' ? 'left' : 'center';
+    chrome.headerLayout === 'split'
+      ? 'left'
+      : chrome.headerLayout === 'center'
+        ? 'center'
+        : 'right';
 
   const widgets: HeaderWidgetItem[] = [
     {
@@ -292,6 +460,15 @@ export function buildDefaultFooterWidgets(
       title: 'About',
     },
     {
+      id: 'ftr-copyright',
+      type: 'copyright',
+      column: 1,
+      enabled: true,
+      title: 'Copyright & Date',
+      text: '© [pf_year] [pf_site_name]. All rights reserved.',
+      dateFormat: 'F j, Y',
+    },
+    {
       id: 'ftr-explore',
       type: 'link-list',
       column: 2,
@@ -350,11 +527,18 @@ export function buildDefaultFooterWidgets(
 
 export function sanitizeHeaderWidgets(
   raw: HeaderWidgetItem[] | undefined,
-  fallbackChrome: Pick<ThemeChromeConfig, 'headerLayout' | 'showHeaderSearch' | 'showHeaderCart'>,
+  fallbackChrome: Pick<
+    ThemeChromeConfig,
+    'headerLayout' | 'showHeaderSearch' | 'showHeaderCart' | 'showHeaderDarkToggle'
+  >,
   navItems: string[] = ['Home', 'Blog', 'Contact Us'],
 ): HeaderWidgetItem[] {
   if (!Array.isArray(raw) || raw.length === 0) {
-    return buildDefaultHeaderWidgets(fallbackChrome, navItems, true);
+    return buildDefaultHeaderWidgets(
+      fallbackChrome,
+      navItems,
+      Boolean(fallbackChrome.showHeaderDarkToggle),
+    );
   }
 
   const seen = new Set<string>();
@@ -408,7 +592,9 @@ export function sanitizeHeaderWidgets(
     });
   }
 
-  return cleaned.length > 0 ? cleaned : buildDefaultHeaderWidgets(fallbackChrome, navItems, true);
+  return cleaned.length > 0
+    ? cleaned
+    : buildDefaultHeaderWidgets(fallbackChrome, navItems, Boolean(fallbackChrome.showHeaderDarkToggle));
 }
 
 export function sanitizeFooterWidgets(
@@ -475,6 +661,8 @@ export function sanitizeFooterWidgets(
       address: item.address ? sanitizeShortText(item.address, '', 120) : undefined,
       socialChannels,
       postCount,
+      startYear: sanitizeStartYear(item.startYear),
+      dateFormat: item.type === 'copyright' ? sanitizeCopyrightDateFormat(item.dateFormat) : undefined,
       shortcode: item.shortcode ? sanitizeShortText(item.shortcode, '', 80) : undefined,
     });
   }
@@ -545,6 +733,15 @@ export function createHeaderWidget(
         enabled: true,
         label: 'hello@studio.example',
         url: 'mailto:hello@studio.example',
+      };
+    case 'announcement':
+      return {
+        id,
+        type,
+        zone,
+        enabled: true,
+        label: 'Now booking new projects · [pf_date format="M j, Y"]',
+        url: '#contact',
       };
     case 'custom-slot':
       return {
@@ -638,6 +835,16 @@ export function createFooterWidget(
         enabled: true,
         title: 'Latest Posts',
         postCount: 3,
+      };
+    case 'copyright':
+      return {
+        id,
+        type,
+        column,
+        enabled: true,
+        title: 'Copyright & Date',
+        text: '© [pf_year] [pf_site_name]. All rights reserved.',
+        dateFormat: 'F j, Y',
       };
     case 'custom-widget':
       return {
@@ -737,7 +944,8 @@ export function resolveEffectiveHeaderWidgets(
   if (chrome.headerWidgets && chrome.headerWidgets.length > 0) {
     return chrome.headerWidgets.filter((w) => w.enabled);
   }
-  return buildDefaultHeaderWidgets(chrome, navItems, darkModeEnabled).filter((w) => w.enabled);
+  const showDarkBtn = darkModeEnabled && Boolean(chrome.showHeaderDarkToggle);
+  return buildDefaultHeaderWidgets(chrome, navItems, showDarkBtn).filter((w) => w.enabled);
 }
 
 /**
@@ -765,6 +973,9 @@ export function syncChromeFlagsWithWidgets(chrome: ThemeChromeConfig): ThemeChro
   if (chrome.headerWidgets && chrome.headerWidgets.length > 0) {
     next.showHeaderSearch = chrome.headerWidgets.some((w) => w.enabled && w.type === 'search');
     next.showHeaderCart = chrome.headerWidgets.some((w) => w.enabled && w.type === 'cart');
+    next.showHeaderDarkToggle = chrome.headerWidgets.some(
+      (w) => w.enabled && w.type === 'dark-toggle',
+    );
   }
   if (chrome.footerWidgets && chrome.footerWidgets.length > 0) {
     next.showFooterNewsletter = chrome.footerWidgets.some(
@@ -775,7 +986,7 @@ export function syncChromeFlagsWithWidgets(chrome: ThemeChromeConfig): ThemeChro
 }
 
 /**
- * Updates legacy chrome flags (Header Search, Woo Cart, Footer Newsletter, Footer Columns)
+ * Updates legacy chrome flags (Header Search, Woo Cart, Dark Mode Button, Footer Newsletter, Footer Columns)
  * while keeping any customized headerWidgets or footerWidgets synchronized.
  */
 export function updateChromeWithWidgetSync(
@@ -783,7 +994,11 @@ export function updateChromeWithWidgetSync(
   patch: Partial<
     Pick<
       ThemeChromeConfig,
-      'showHeaderSearch' | 'showHeaderCart' | 'showFooterNewsletter' | 'footerColumns'
+      | 'showHeaderSearch'
+      | 'showHeaderCart'
+      | 'showHeaderDarkToggle'
+      | 'showFooterNewsletter'
+      | 'footerColumns'
     >
   >,
   navItems: string[] = ['Home', 'Blog', 'Contact Us'],
@@ -810,6 +1025,16 @@ export function updateChromeWithWidgetSync(
           : [...hdr, createHeaderWidget('cart', 'right', hdr, navItems)];
       } else {
         hdr = hdr.map((w) => (w.type === 'cart' ? { ...w, enabled: false } : w));
+      }
+    }
+    if (typeof patch.showHeaderDarkToggle === 'boolean') {
+      const hasDark = hdr.some((w) => w.type === 'dark-toggle');
+      if (patch.showHeaderDarkToggle) {
+        hdr = hasDark
+          ? hdr.map((w) => (w.type === 'dark-toggle' ? { ...w, enabled: true } : w))
+          : [...hdr, createHeaderWidget('dark-toggle', 'right', hdr, navItems)];
+      } else {
+        hdr = hdr.map((w) => (w.type === 'dark-toggle' ? { ...w, enabled: false } : w));
       }
     }
     next = { ...next, headerWidgets: hdr };
@@ -840,32 +1065,28 @@ export const HEADER_WIDGET_PRESETS: HeaderWidgetPreset[] = [
   {
     id: 'classic-studio',
     label: 'Classic Studio',
-    description: 'Brand left, menu center, cart & dark toggle right',
+    description: 'Brand left, right-aligned native WordPress navigation menu (clean default)',
     headerLayout: 'left',
     build: (navItems) => [
       { id: 'hdr-brand', type: 'brand', zone: 'left', enabled: true },
-      { id: 'hdr-nav-menu', type: 'nav-menu', zone: 'center', enabled: true, styleVariant: 'inline', items: navItems.slice(0, 5) },
-      { id: 'hdr-cart', type: 'cart', zone: 'right', enabled: true, label: 'Cart' },
-      { id: 'hdr-dark-toggle', type: 'dark-toggle', zone: 'right', enabled: true },
+      { id: 'hdr-nav-menu', type: 'nav-menu', zone: 'right', enabled: true, styleVariant: 'inline', items: navItems.slice(0, 5) },
     ],
   },
   {
     id: 'saas-conversion',
     label: 'SaaS Conversion',
-    description: 'Brand left, menu center, contact + CTA button right',
+    description: 'Brand left, navigation menu + CTA button aligned right',
     headerLayout: 'left',
     build: (navItems) => [
       { id: 'hdr-brand', type: 'brand', zone: 'left', enabled: true },
-      { id: 'hdr-nav-menu', type: 'nav-menu', zone: 'center', enabled: true, styleVariant: 'underline', items: navItems.slice(0, 5) },
-      { id: 'hdr-contact', type: 'contact-info', zone: 'right', enabled: true, label: 'Sales: +1 (555) 201-4400', url: 'tel:+15552014400' },
+      { id: 'hdr-nav-menu', type: 'nav-menu', zone: 'right', enabled: true, styleVariant: 'underline', items: navItems.slice(0, 5) },
       { id: 'hdr-cta', type: 'cta-button', zone: 'right', enabled: true, label: 'Book Demo', url: '#contact', styleVariant: 'primary' },
-      { id: 'hdr-dark-toggle', type: 'dark-toggle', zone: 'right', enabled: true },
     ],
   },
   {
     id: 'editorial-masthead',
     label: 'Editorial Masthead',
-    description: 'Social links left, centered brand, search & subscribe CTA right',
+    description: 'Navigation left, centered brand, search & subscribe CTA right',
     headerLayout: 'split',
     build: (navItems) => [
       { id: 'hdr-nav-menu', type: 'nav-menu', zone: 'left', enabled: true, styleVariant: 'inline', items: navItems.slice(0, 4) },
@@ -893,11 +1114,20 @@ export const FOOTER_WIDGET_PRESETS: FooterWidgetPreset[] = [
   {
     id: 'studio-3col',
     label: 'Studio 3-Col',
-    description: 'Brand + social, quick links, and newsletter widget',
+    description: 'Brand, dynamic copyright & date, links, and newsletter widget',
     footerColumns: 3,
     build: (navItems) => [
       { id: 'ftr-brand-bio', type: 'brand-bio', column: 1, enabled: true, title: 'About' },
       { id: 'ftr-social', type: 'social-links', column: 1, enabled: true, title: 'Connect', socialChannels: ['Instagram', 'LinkedIn', 'X'] },
+      {
+        id: 'ftr-copyright',
+        type: 'copyright',
+        column: 1,
+        enabled: true,
+        title: 'Copyright & Date',
+        text: '© [pf_year] [pf_site_name]. All rights reserved.',
+        dateFormat: 'F j, Y',
+      },
       {
         id: 'ftr-explore',
         type: 'link-list',
@@ -924,10 +1154,19 @@ export const FOOTER_WIDGET_PRESETS: FooterWidgetPreset[] = [
   {
     id: 'agency-4col',
     label: 'Agency 4-Col',
-    description: 'Brand bio, quick links, office contact card, and CTA box',
+    description: 'Brand bio, dynamic copyright, links, contact card, and CTA box',
     footerColumns: 4,
     build: (navItems) => [
       { id: 'ftr-brand-bio', type: 'brand-bio', column: 1, enabled: true, title: 'About' },
+      {
+        id: 'ftr-copyright',
+        type: 'copyright',
+        column: 1,
+        enabled: true,
+        title: 'Copyright & Date',
+        text: '© [pf_year] [pf_site_name]. All rights reserved.',
+        dateFormat: 'F j, Y',
+      },
       {
         id: 'ftr-explore',
         type: 'link-list',
@@ -964,10 +1203,19 @@ export const FOOTER_WIDGET_PRESETS: FooterWidgetPreset[] = [
   {
     id: 'editorial-4col',
     label: 'Magazine 4-Col',
-    description: 'Brand bio, recent posts feed, links, and reader newsletter',
+    description: 'Brand bio, dynamic copyright & date, recent posts, links, newsletter',
     footerColumns: 4,
     build: (navItems) => [
       { id: 'ftr-brand-bio', type: 'brand-bio', column: 1, enabled: true, title: 'Masthead' },
+      {
+        id: 'ftr-copyright',
+        type: 'copyright',
+        column: 1,
+        enabled: true,
+        title: 'Edition & Copyright',
+        text: '© [pf_year] [pf_site_name].',
+        dateFormat: 'F j, Y',
+      },
       { id: 'ftr-recent', type: 'recent-posts', column: 2, enabled: true, title: 'Recent Stories', postCount: 3 },
       {
         id: 'ftr-explore',
@@ -995,10 +1243,19 @@ export const FOOTER_WIDGET_PRESETS: FooterWidgetPreset[] = [
   {
     id: 'minimal-2col',
     label: 'Minimal 2-Col',
-    description: 'Compact brand bio paired with links and social channels',
+    description: 'Compact brand bio, dynamic copyright, links, and social channels',
     footerColumns: 2,
     build: (navItems) => [
       { id: 'ftr-brand-bio', type: 'brand-bio', column: 1, enabled: true, title: 'Studio' },
+      {
+        id: 'ftr-copyright',
+        type: 'copyright',
+        column: 1,
+        enabled: true,
+        title: 'Copyright & Date',
+        text: '© [pf_year] [pf_site_name]. All rights reserved.',
+        dateFormat: 'M j, Y',
+      },
       {
         id: 'ftr-explore',
         type: 'link-list',

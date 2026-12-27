@@ -84,7 +84,7 @@
         "layoutStyle": {
           "type": "string",
           "description": "Selected structural layout preset.",
-          "enum": ["editorial-grid", "asymmetric-split", "minimal-studio", "magazine-hub"]
+          "enum": ["full-width-hero-slider", "editorial-grid", "asymmetric-split", "minimal-studio", "magazine-hub"]
         },
         "blueprint": {
           "type": "object",
